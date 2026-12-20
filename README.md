@@ -33,3 +33,32 @@ Use `--config FILE` or `S3J_CONFIG` to select a different MinIO configuration.
 Use `s3j --help` for wrapper help.
 Command-specific help is passed directly to s5cmd, for example
 `s3j cp --help`.
+
+## Shell completion
+
+The Conda environment includes the completion dependencies.
+For pip installations, install the optional extra:
+
+```bash
+pip install -e '.[completion]'
+```
+
+Enable completion in Bash:
+
+```bash
+eval "$(register-python-argcomplete s3j)"
+```
+
+For Zsh, run `autoload -U compinit && compinit` first, then use:
+
+```bash
+eval "$(register-python-argcomplete --shell zsh s3j)"
+```
+
+Add the appropriate commands to the shell startup file to enable completion in
+future sessions.
+Completion suggests aliases, local files, buckets, and object prefixes.
+Remote suggestions require read-only S3 list permissions.
+Each request uses the selected alias and returns at most one page of results.
+Type a longer object prefix if the desired object is not in the first page.
+Connection and read timeouts are short, and failed requests are not retried.

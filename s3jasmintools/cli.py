@@ -2,6 +2,7 @@
 Command-line entry point for s3j.
 """
 
+import os
 import sys
 
 from .config import ConfigError, get_endpoint, read_config
@@ -63,6 +64,11 @@ def main(argv: list[str] | None = None) -> int:
     """
     Process wrapper arguments and execute s5cmd.
     """
+
+    if "_ARGCOMPLETE" in os.environ:
+        from .completion import start_completion
+
+        start_completion()
 
     arguments = list(sys.argv[1:] if argv is None else argv)
 

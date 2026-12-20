@@ -22,3 +22,35 @@ Command help is passed through to s5cmd:
 
    s3j cp --help
    s3j ls --help
+
+Shell completion
+----------------
+
+The Conda environment includes the completion dependencies.
+For a pip installation, install the optional ``completion`` extra:
+
+.. code-block:: console
+
+   pip install -e '.[completion]'
+
+Enable completion in Bash:
+
+.. code-block:: bash
+
+   eval "$(register-python-argcomplete s3j)"
+
+In Zsh, run ``autoload -U compinit && compinit`` first, then use:
+
+.. code-block:: zsh
+
+   eval "$(register-python-argcomplete --shell zsh s3j)"
+
+Add the appropriate commands to the shell startup file to enable completion in
+future sessions.
+Completion suggests local files and aliases as well as buckets and object
+prefixes.
+Bucket and object suggestions use read-only S3 list requests with the selected
+alias's credentials.
+At most one page of results is requested per completion.
+Type a longer object prefix if the desired object is not in the first page.
+Requests use short connection and read timeouts without retries.
