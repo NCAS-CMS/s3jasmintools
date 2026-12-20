@@ -12,7 +12,9 @@ remote paths from `alias/bucket/key` notation to `s3://bucket/key`, and executes
 pip install -e .
 ```
 
-Install `s5cmd` separately and ensure it is available on `PATH`.
+The Conda environment defined in `environment.yaml` includes `s5cmd`.
+If installing without that environment, install `s5cmd` separately and ensure
+it is available on `PATH`.
 
 ## Usage
 
