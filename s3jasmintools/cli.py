@@ -1,0 +1,97 @@
+"""
+Command-line entry point for s3j.
+"""
+
+import sys
+
+from .config import ConfigError, get_endpoint, read_config
+from .paths import PathError, resolve_paths
+from .runner import RunnerError, run_s5cmd
+
+
+def wrapper_help() -> str:
+    """
+    Return concise help for s3j wrapper options.
+    """
+
+    return """usage: s3j [--config FILE] <s5cmd arguments>
+
+Run s5cmd with endpoint credentials from ~/.mc/config.json.
+
+Remote paths use alias/bucket/key, for example:
+  s3j ls jasmin/
+  s3j cp local.nc jasmin/mybucket/data.nc
+
+Options:
+  --config FILE  Read an alternative MinIO configuration file
+  --help         Show this wrapper help
+
+All other arguments and options are passed to s5cmd.
+"""
+
+
+def extract_config_argument(arguments: list[str]) -> tuple[list[str], str | None]:
+    """
+    Extract only wrapper-owned --config arguments.
+    """
+
+    remaining: list[str] = []
+    config_file = None
+    index = 0
+
+    while index < len(arguments):
+        argument = arguments[index]
+        if argument == "--config":
+            if index + 1 >= len(arguments):
+                raise ConfigError("--config requires a configuration file path")
+            config_file = arguments[index + 1]
+            index += 2
+            continue
+        if argument.startswith("--config="):
+            config_file = argument.split("=", 1)[1]
+            if not config_file:
+                raise ConfigError("--config requires a configuration file path")
+            index += 1
+            continue
+        remaining.append(argument)
+        index += 1
+
+    return remaining, config_file
+
+
+def main(argv: list[str] | None = None) -> int:
+    """
+    Process wrapper arguments and execute s5cmd.
+    """
+
+    arguments = list(sys.argv[1:] if argv is None else argv)
+
+    if arguments in (["--help"], ["-h"]):
+        print(wrapper_help(), end="")
+        return 0
+
+    try:
+        s5cmd_arguments, config_file = extract_config_argument(arguments)
+        if not s5cmd_arguments:
+            print(wrapper_help(), end="", file=sys.stderr)
+            return 2
+
+        if any(argument in ("--help", "-h") for argument in s5cmd_arguments):
+            from .runner import run_s5cmd_help
+
+            try:
+                return run_s5cmd_help(s5cmd_arguments)
+            except RunnerError as error:
+                print(f"s3j: error: {error}", file=sys.stderr)
+                return 2
+
+        aliases = read_config(config_file)
+        resolution = resolve_paths(s5cmd_arguments, aliases)
+        endpoint = get_endpoint(aliases, resolution.endpoint.name)
+        return run_s5cmd(
+            resolution.arguments,
+            endpoint,
+        )
+    except (ConfigError, PathError, RunnerError) as error:
+        print(f"s3j: error: {error}", file=sys.stderr)
+        return 2

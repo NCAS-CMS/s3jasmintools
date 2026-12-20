@@ -1,0 +1,7 @@
+name: work26
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.10
+  - pytest>=8
+  - sphinx>=7
