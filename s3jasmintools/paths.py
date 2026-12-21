@@ -24,9 +24,9 @@ class Resolution:
     bucket_listing: bool = False
 
 
-def _ls_target_index(arguments: list[str]) -> int | None:
+def listing_target(arguments: list[str]) -> tuple[str, int] | None:
     """
-    Find the sole ls path while distinguishing it from option values.
+    Find the sole ls or du target while distinguishing it from option values.
     """
 
     global_values = {
@@ -41,6 +41,7 @@ def _ls_target_index(arguments: list[str]) -> int | None:
         "--etag", "-e", "--humanize", "-H", "--storage-class", "-s",
         "--all-versions", "--show-fullpath",
     }
+    du_flags = {"--group", "-g", "--humanize", "-H", "--all-versions"}
     index = 0
     while index < len(arguments) and arguments[index].startswith("-"):
         option, equals, _ = arguments[index].partition("=")
@@ -51,9 +52,11 @@ def _ls_target_index(arguments: list[str]) -> int | None:
         else:
             return None
 
-    if index >= len(arguments) or arguments[index] != "ls":
+    if index >= len(arguments) or arguments[index] not in {"ls", "du"}:
         return None
 
+    command = arguments[index]
+    flags = ls_flags if command == "ls" else du_flags
     targets = []
     index += 1
     while index < len(arguments):
@@ -62,9 +65,9 @@ def _ls_target_index(arguments: list[str]) -> int | None:
             targets.extend(range(index + 1, len(arguments)))
             break
         option, equals, _ = argument.partition("=")
-        if option == "--exclude":
+        if option == "--exclude" or (command == "du" and option == "--version-id"):
             index += 1 if equals else 2
-        elif option in ls_flags:
+        elif option in flags:
             index += 1
         elif argument.startswith("-"):
             return None
@@ -72,7 +75,7 @@ def _ls_target_index(arguments: list[str]) -> int | None:
             targets.append(index)
             index += 1
 
-    return targets[0] if len(targets) == 1 else None
+    return (command, targets[0]) if len(targets) == 1 else None
 
 
 def resolve_paths(
@@ -129,7 +132,8 @@ def resolve_paths(
             "Use one endpoint alias per s3j command."
         )
 
-    target_index = _ls_target_index(arguments)
+    target = listing_target(arguments)
+    target_index = target[1] if target is not None and target[0] == "ls" else None
     bucket_listing = target_index is not None and resolved[target_index] == "s3://"
     if bucket_listing and target_index is not None:
         del resolved[target_index]

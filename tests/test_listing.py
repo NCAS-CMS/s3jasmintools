@@ -1,0 +1,267 @@
+"""
+Tests for POSIX-like bucket and folder listing targets.
+"""
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import shutil
+from threading import Thread
+from unittest.mock import Mock
+from urllib.parse import parse_qs, urlsplit
+from xml.sax.saxutils import escape
+
+from botocore import UNSIGNED
+from botocore.exceptions import ClientError
+import pytest
+
+from s3jasmintools import cli
+from s3jasmintools.config import ConfigError, Endpoint
+from s3jasmintools.listing import prepare_listing
+
+
+@pytest.fixture
+def endpoint():
+    """
+    Return an endpoint with test credentials.
+    """
+
+    return Endpoint("jasmin", "https://objects", "access", "secret")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (["du", "s3://bucket"], ["du", "s3://bucket/*"]),
+        (["du", "s3://bucket/"], ["du", "s3://bucket/*"]),
+        (["ls", "s3://bucket"], ["ls", "s3://bucket/"]),
+        (["ls", "s3://bucket/folder/"], ["ls", "s3://bucket/folder/"]),
+        (["du", "s3://bucket/folder/*"], ["du", "s3://bucket/folder/*"]),
+        (["cp", "s3://bucket/folder", "."], ["cp", "s3://bucket/folder", "."]),
+        (["du", "--version-id", "v1", "s3://bucket/file"],
+         ["du", "--version-id", "v1", "s3://bucket/file"]),
+    ],
+)
+def test_targets_that_do_not_require_a_probe(endpoint, monkeypatch, arguments, expected):
+    """
+    Buckets, explicit patterns and unrelated operations need no folder probe.
+    """
+
+    client = Mock()
+    monkeypatch.setattr("s3jasmintools.listing.boto3.client", client)
+    assert prepare_listing(arguments, endpoint) == expected
+    client.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (["ls", "s3://bucket/folder"], ["ls", "s3://bucket/folder/"]),
+        (["du", "s3://bucket/folder"], ["du", "s3://bucket/folder/*"]),
+        (["du", "s3://bucket/folder/"], ["du", "s3://bucket/folder/*"]),
+        (["du", "--exclude", "tmp*", "s3://bucket/folder"],
+         ["du", "--exclude", "tmp*", "s3://bucket/folder/*"]),
+    ],
+)
+def test_nonempty_folder_expands_with_one_bounded_request(
+    endpoint, monkeypatch, arguments, expected
+):
+    """
+    A descendant makes both slash forms refer to folder contents.
+    """
+
+    client = Mock()
+    client.list_objects_v2.return_value = {"Contents": [{"Key": "folder/file"}]}
+    monkeypatch.setattr("s3jasmintools.listing.boto3.client", Mock(return_value=client))
+    assert prepare_listing(arguments, endpoint) == expected
+    client.list_objects_v2.assert_called_once_with(
+        Bucket="bucket", Prefix="folder/", StartAfter="folder/", MaxKeys=1
+    )
+
+
+@pytest.mark.parametrize("command", ["ls", "du"])
+def test_empty_object_is_not_treated_as_a_folder(endpoint, monkeypatch, command):
+    """
+    Without descendants, an ordinary empty object remains an object.
+    """
+
+    client = Mock()
+    client.list_objects_v2.return_value = {}
+    monkeypatch.setattr("s3jasmintools.listing.boto3.client", Mock(return_value=client))
+    arguments = [command, "s3://bucket/empty"]
+    assert prepare_listing(arguments, endpoint) == arguments
+
+
+def test_folder_probe_respects_connection_options(endpoint, monkeypatch):
+    """
+    The detection request uses the selected endpoint and s5cmd connection flags.
+    """
+
+    client = Mock()
+    client.list_objects.return_value = {"Contents": [{"Key": "folder/file"}]}
+    create = Mock(return_value=client)
+    monkeypatch.setattr("s3jasmintools.listing.boto3.client", create)
+    arguments = [
+        "--profile", "du", "--endpoint-url", "https://override",
+        "--no-sign-request", "--no-verify-ssl", "--use-list-objects-v1",
+        "--request-payer", "requester", "du", "s3://bucket/folder",
+    ]
+    assert prepare_listing(arguments, endpoint)[-1] == "s3://bucket/folder/*"
+    assert create.call_args.kwargs["endpoint_url"] == "https://override"
+    assert create.call_args.kwargs["verify"] is False
+    assert create.call_args.kwargs["config"].signature_version == UNSIGNED
+    client.list_objects.assert_called_once_with(
+        Bucket="bucket", Prefix="folder/", Marker="folder/", MaxKeys=1,
+        RequestPayer="requester",
+    )
+
+
+def test_versions_use_version_listing(endpoint, monkeypatch):
+    """
+    A prefix containing only noncurrent versions is still a folder.
+    """
+
+    client = Mock()
+    client.list_object_versions.return_value = {"Versions": [{"Key": "folder/file"}]}
+    monkeypatch.setattr("s3jasmintools.listing.boto3.client", Mock(return_value=client))
+    assert prepare_listing(
+        ["du", "--all-versions", "s3://bucket/folder"], endpoint
+    ) == ["du", "--all-versions", "s3://bucket/folder/*"]
+    client.list_object_versions.assert_called_once_with(
+        Bucket="bucket", Prefix="folder/", KeyMarker="folder/", MaxKeys=1
+    )
+
+
+def test_dry_run_does_not_query_folder(endpoint, monkeypatch, capsys):
+    """
+    Dry runs avoid network requests and explain the unchanged target.
+    """
+
+    client = Mock()
+    monkeypatch.setattr("s3jasmintools.listing.boto3.client", client)
+    arguments = ["--dry-run", "du", "s3://bucket/folder"]
+    assert prepare_listing(arguments, endpoint) == arguments
+    assert "folder detection skipped" in capsys.readouterr().err
+    client.assert_not_called()
+
+
+def test_folder_probe_error_is_reported(endpoint, monkeypatch, capsys):
+    """
+    A failed folder lookup must not silently produce a misleading result.
+    """
+
+    client = Mock()
+    client.list_objects_v2.side_effect = ClientError(
+        {"Error": {"Code": "AccessDenied", "Message": "denied"}}, "ListObjectsV2"
+    )
+    monkeypatch.setattr("s3jasmintools.listing.boto3.client", Mock(return_value=client))
+    with pytest.raises(ConfigError, match="Could not check folder contents.*AccessDenied"):
+        prepare_listing(["ls", "s3://bucket/folder"], endpoint)
+
+    monkeypatch.setattr(cli, "read_config", Mock(return_value={"jasmin": endpoint}))
+    runner = Mock()
+    monkeypatch.setattr(cli, "run_s5cmd", runner)
+    assert cli.main(["ls", "jasmin/bucket/folder"]) == 2
+    assert "Could not check folder contents" in capsys.readouterr().err
+    runner.assert_not_called()
+
+
+def test_real_s5cmd_against_local_s3(monkeypatch, capfd):
+    """
+    Verify actual s5cmd results for buckets, prefixes, and empty objects.
+    """
+
+    if shutil.which("s5cmd") is None:
+        pytest.skip("s5cmd is not installed")
+
+    class ObjectResponse(BaseHTTPRequestHandler):
+        """
+        Serve a minimal S3 object listing with an implicit folder.
+        """
+
+        def do_GET(self):
+            """
+            Filter objects by S3 prefix, marker, and optional delimiter.
+            """
+
+            query = parse_qs(urlsplit(self.path).query)
+            prefix = query.get("prefix", [""])[0]
+            marker = query.get("start-after", query.get("marker", [""]))[0]
+            delimiter = query.get("delimiter", [""])[0]
+            limit = int(query.get("max-keys", ["1000"])[0])
+            objects = {
+                "empty": 0, "folder": 9, "folder/": 0,
+                "folder/a": 12, "folder/sub/b": 34,
+            }
+            entries = []
+            prefixes = set()
+            for key, size in sorted(objects.items()):
+                if not key.startswith(prefix) or key <= marker:
+                    continue
+                remainder = key[len(prefix):]
+                if delimiter and delimiter in remainder:
+                    prefixes.add(prefix + remainder.split(delimiter, 1)[0] + delimiter)
+                else:
+                    entries.append(
+                        "<Contents>"
+                        f"<Key>{escape(key)}</Key><Size>{size}</Size>"
+                        "<LastModified>2026-01-01T00:00:00.000Z</LastModified>"
+                        "<ETag>\"test\"</ETag><StorageClass>STANDARD</StorageClass>"
+                        "</Contents>"
+                    )
+            entries.extend(
+                f"<CommonPrefixes><Prefix>{escape(item)}</Prefix></CommonPrefixes>"
+                for item in sorted(prefixes)
+            )
+            body = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                f"<Name>bucket</Name><Prefix>{escape(prefix)}</Prefix>"
+                "<IsTruncated>false</IsTruncated>"
+                + "".join(entries[:limit])
+                + "</ListBucketResult>"
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/xml")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            """
+            Suppress HTTP server request logging.
+            """
+
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    monkeypatch.delenv("AWS_SESSION_TOKEN", raising=False)
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ObjectResponse)
+    thread = Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        endpoint = Endpoint(
+            "jasmin", f"http://127.0.0.1:{server.server_port}", "access", "secret"
+        )
+        monkeypatch.setattr(cli, "read_config", Mock(return_value={"jasmin": endpoint}))
+
+        def run(*arguments):
+            """
+            Run the wrapper and return its captured output.
+            """
+
+            assert cli.main(list(arguments)) == 0
+            captured = capfd.readouterr()
+            assert captured.err == ""
+            return captured.out
+
+        assert run("du", "jasmin/bucket") == run("du", "jasmin/bucket/*")
+        folder_usage = run("du", "jasmin/bucket/folder/*")
+        assert "46 bytes in 2 objects" in folder_usage
+        assert run("du", "jasmin/bucket/folder") == folder_usage
+        assert run("du", "jasmin/bucket/folder/") == folder_usage
+        assert run("ls", "jasmin/bucket/folder") == run("ls", "jasmin/bucket/folder/")
+        assert "0 bytes in 1 objects" in run("du", "jasmin/bucket/empty")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()

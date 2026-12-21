@@ -115,8 +115,11 @@ def main(argv: list[str] | None = None) -> int:
         aliases = read_config(config_file)
         resolution = resolve_paths(s5cmd_arguments, aliases)
         endpoint = get_endpoint(aliases, resolution.endpoint.name)
+        from .listing import prepare_listing
+
+        arguments = prepare_listing(resolution.arguments, endpoint)
         return run_s5cmd(
-            resolution.arguments,
+            arguments,
             endpoint,
             bucket_listing=resolution.bucket_listing,
         )

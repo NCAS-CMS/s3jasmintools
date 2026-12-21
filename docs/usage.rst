@@ -13,7 +13,8 @@ Remote paths use MinIO-style alias notation.
    s3j rm jasmin/mybucket/old.nc
 
 The wrapper converts remote aliases to ``s3://bucket/key`` paths.
-Except for wrapper-owned commands, arguments are passed to ``s5cmd`` unchanged.
+Except for wrapper-owned commands and the listing conveniences described below,
+arguments are passed to ``s5cmd`` unchanged.
 Listing an endpoint alone, such as ``s3j ls jasmin/``, lists its buckets.
 Bucket listings use ``BKT  name/`` in the same column as directory entries.
 The native s5cmd output is retained with ``--json`` or ``--show-fullpath``.
@@ -25,6 +26,35 @@ Command help is passed through to s5cmd:
 
    s3j cp --help
    s3j ls --help
+
+Listing folders and disk usage
+------------------------------
+
+``ls`` accepts a folder prefix with or without a trailing slash.
+``du`` accepts a bucket or folder without requiring a wildcard:
+
+.. code-block:: console
+
+   s3j ls jasmin/mybucket/folder
+   s3j du --humanize jasmin/mybucket
+   s3j du jasmin/mybucket/folder
+
+Folder detection checks whether the slash-terminated prefix contains an
+object, ignoring a marker object whose name is the prefix itself.
+When it does, the folder contents take precedence over an object with the
+same name.
+Without contents, the target remains an object, including a zero-byte object.
+An explicitly slash-terminated ``ls`` retains native s5cmd behavior.
+
+Detecting a folder requires an additional, bounded S3 listing request and
+therefore permission to list that prefix.
+Failures are reported rather than silently treating the target as an object.
+``du`` then lists the objects to calculate their combined size and count;
+it does not download their contents.
+Explicit wildcard paths and version-specific object requests retain their
+native s5cmd behavior.
+Dry runs do not check for folders; use a trailing slash with ``ls`` or an
+explicit wildcard with ``du`` to preview a folder operation.
 
 Viewing remote files
 --------------------

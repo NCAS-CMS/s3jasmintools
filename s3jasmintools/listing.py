@@ -1,0 +1,121 @@
+"""
+Resolve bucket and folder targets for listing and disk usage.
+"""
+
+import sys
+
+import boto3
+from botocore import UNSIGNED
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
+
+from .config import ConfigError, Endpoint
+from .paths import listing_target
+
+
+def _global_options(arguments: list[str], command: str) -> dict[str, str]:
+    """
+    Extract the connection options preceding an s5cmd command.
+    """
+
+    values = {
+        "--credentials-file", "--endpoint-url", "--log", "--numworkers",
+        "--profile", "--request-payer", "--retry-count", "-r",
+    }
+    options: dict[str, str] = {}
+    index = 0
+    while index < len(arguments) and arguments[index] != command:
+        option, equals, value = arguments[index].partition("=")
+        if option in values and not equals:
+            index += 1
+            value = arguments[index]
+        options[option] = value if equals or option in values else "true"
+        index += 1
+    return options
+
+
+def _enabled(options: dict[str, str], name: str) -> bool:
+    """
+    Interpret an s5cmd boolean option.
+    """
+
+    return name in options and options[name].lower() not in {"false", "0", "f"}
+
+
+def prepare_listing(arguments: list[str], endpoint: Endpoint) -> list[str]:
+    """
+    Expand buckets and nonempty folder prefixes for ls and du.
+    """
+
+    target = listing_target(arguments)
+    if target is None:
+        return arguments
+    command, index = target
+    path = arguments[index]
+    if not path.startswith("s3://") or any(char in path for char in "*?["):
+        return arguments
+
+    bucket, _, key = path[5:].partition("/")
+    if not bucket:
+        return arguments
+
+    result = arguments.copy()
+    if not key:
+        result[index] = f"s3://{bucket}/" + ("*" if command == "du" else "")
+        return result
+    if command == "ls" and path.endswith("/"):
+        return arguments
+    if command == "du" and any(
+        arg == "--version-id" or arg.startswith("--version-id=")
+        for arg in arguments
+    ):
+        return arguments
+
+    options = _global_options(arguments, command)
+    if _enabled(options, "--dry-run"):
+        print(
+            "s3j: folder detection skipped during --dry-run; "
+            "use a trailing slash for ls or a wildcard for du",
+            file=sys.stderr,
+        )
+        return arguments
+
+    prefix = key if key.endswith("/") else key + "/"
+    client_options = {
+        "endpoint_url": options.get("--endpoint-url", endpoint.url),
+        "aws_access_key_id": endpoint.access_key,
+        "aws_secret_access_key": endpoint.secret_key,
+        "verify": not _enabled(options, "--no-verify-ssl"),
+        "config": Config(
+            signature_version=UNSIGNED if _enabled(options, "--no-sign-request") else None,
+            connect_timeout=5,
+            read_timeout=20,
+            retries={"total_max_attempts": 1},
+        ),
+    }
+    request = {"Bucket": bucket, "Prefix": prefix, "MaxKeys": 1}
+    if options.get("--request-payer"):
+        request["RequestPayer"] = options["--request-payer"]
+
+    version_options = {
+        arg.partition("=")[0]: arg.partition("=")[2] if "=" in arg else "true"
+        for arg in arguments
+        if arg == "--all-versions" or arg.startswith("--all-versions=")
+    }
+    try:
+        client = boto3.client("s3", **client_options)
+        if _enabled(version_options, "--all-versions"):
+            response = client.list_object_versions(**request, KeyMarker=prefix)
+            has_contents = bool(response.get("Versions") or response.get("DeleteMarkers"))
+        elif _enabled(options, "--use-list-objects-v1"):
+            response = client.list_objects(**request, Marker=prefix)
+            has_contents = bool(response.get("Contents"))
+        else:
+            response = client.list_objects_v2(**request, StartAfter=prefix)
+            has_contents = bool(response.get("Contents"))
+    except (BotoCoreError, ClientError, OSError, ValueError) as error:
+        raise ConfigError(f"Could not check folder contents for {path}: {error}") from error
+
+    if has_contents:
+        result[index] = f"s3://{bucket}/{prefix}" + ("*" if command == "du" else "")
+    return result
