@@ -23,6 +23,22 @@ Command help is passed through to s5cmd:
    s3j cp --help
    s3j ls --help
 
+Bucket and access management
+----------------------------
+
+Bucket administration and bucket policies use the same MinIO endpoint aliases
+and credentials as object commands.
+The endpoint and bucket are explicit in every target.
+
+.. code-block:: console
+
+   s3j bucket create jasmin/mybucket
+   s3j access anon-read grant jasmin/mybucket
+   s3j policy get jasmin/mybucket
+
+See :doc:`access_control` for all commands, policy safeguards, and current
+limitations.
+
 Shell completion
 ----------------
 

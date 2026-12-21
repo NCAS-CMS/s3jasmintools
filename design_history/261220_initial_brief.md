@@ -439,9 +439,6 @@ The initial implementation should not:
 - Introduce a new credentials/configuration format.
 - Automatically install or update s5cmd.
 
-These higher-level management functions may eventually belong in a separate `cephstore` Python utility.
-
-The frontend should remain independent of that utility.
 
 ## 13. Suggested implementation sequence
 

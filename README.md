@@ -34,6 +34,25 @@ Use `s3j --help` for wrapper help.
 Command-specific help is passed directly to s5cmd, for example
 `s3j cp --help`.
 
+Bucket administration and bucket-policy commands use the same explicit
+endpoint aliases and credentials:
+
+```bash
+s3j bucket create jasmin/mybucket
+s3j access anon-read grant jasmin/mybucket
+s3j access anon-read revoke jasmin/mybucket
+s3j policy get jasmin/mybucket
+s3j policy set jasmin/mybucket policy.json --dry-run
+s3j policy set jasmin/mybucket policy.json --yes
+```
+
+Policy changes require confirmation unless `--yes` is supplied.
+Use `--dry-run` to display the proposed policy without applying it.
+Anonymous-read access is limited to bucket listing and object reading.
+Named-user grant/revoke operations remain unavailable until JASMIN's S3
+principal mapping is confirmed.
+`policy set` replaces the complete policy; anonymous write grants are rejected.
+
 ## Shell completion
 
 The Conda environment includes the completion dependencies.

@@ -8,4 +8,5 @@ s3jasmintools
    :caption: Contents:
 
    usage
+   access_control
    configuration

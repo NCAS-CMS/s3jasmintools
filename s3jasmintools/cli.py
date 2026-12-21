@@ -16,6 +16,7 @@ def wrapper_help() -> str:
     """
 
     return """usage: s3j [--config FILE] <s5cmd arguments>
+       s3j [--config FILE] {bucket,access,policy} ...
 
 Run s5cmd with endpoint credentials from ~/.mc/config.json.
 
@@ -26,6 +27,11 @@ Remote paths use alias/bucket/key, for example:
 Options:
   --config FILE  Read an alternative MinIO configuration file
   --help         Show this wrapper help
+
+Control-plane commands use endpoint/bucket targets, for example:
+  s3j bucket create jasmin/mybucket
+  s3j access anon-read grant jasmin/mybucket
+  s3j policy get jasmin/mybucket
 
 All other arguments and options are passed to s5cmd.
 """
@@ -81,6 +87,11 @@ def main(argv: list[str] | None = None) -> int:
         if not s5cmd_arguments:
             print(wrapper_help(), end="", file=sys.stderr)
             return 2
+
+        if s5cmd_arguments[0] in {"bucket", "access", "policy"}:
+            from .access_cli import run_access_command
+
+            return run_access_command(s5cmd_arguments, config_file)
 
         if any(argument in ("--help", "-h") for argument in s5cmd_arguments):
             from .runner import run_s5cmd_help
