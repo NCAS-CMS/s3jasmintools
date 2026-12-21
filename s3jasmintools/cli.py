@@ -118,6 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_s5cmd(
             resolution.arguments,
             endpoint,
+            bucket_listing=resolution.bucket_listing,
         )
     except (ConfigError, PathError, RunnerError, MoreError) as error:
         print(f"s3j: error: {error}", file=sys.stderr)

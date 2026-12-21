@@ -14,6 +14,9 @@ Remote paths use MinIO-style alias notation.
 
 The wrapper converts remote aliases to ``s3://bucket/key`` paths.
 Except for wrapper-owned commands, arguments are passed to ``s5cmd`` unchanged.
+Listing an endpoint alone, such as ``s3j ls jasmin/``, lists its buckets.
+Bucket listings use ``BKT  name/`` in the same column as directory entries.
+The native s5cmd output is retained with ``--json`` or ``--show-fullpath``.
 
 Each invocation must use exactly one endpoint alias.
 Command help is passed through to s5cmd:

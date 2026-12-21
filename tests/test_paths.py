@@ -2,8 +2,11 @@
 Tests for remote path translation.
 """
 
+from unittest.mock import Mock
+
 import pytest
 
+from s3jasmintools import cli
 from s3jasmintools.config import Endpoint
 from s3jasmintools.paths import PathError, resolve_paths
 
@@ -23,7 +26,6 @@ def aliases():
 @pytest.mark.parametrize(
     ("argument", "expected"),
     [
-        ("jasmin/", "s3://"),
         ("jasmin/mybucket/", "s3://mybucket/"),
         ("jasmin/mybucket/data/file.nc", "s3://mybucket/data/file.nc"),
         ("jasmin/mybucket/a b/*.nc", "s3://mybucket/a b/*.nc"),
@@ -37,6 +39,66 @@ def test_alias_path_translation(aliases, argument, expected):
 
     resolution = resolve_paths(["ls", argument], aliases)
     assert resolution.arguments == ["ls", expected]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (["ls", "jasmin/"], ["ls"]),
+        (["ls", "jasmin"], ["ls"]),
+        (["--json", "ls", "jasmin/"], ["--json", "ls"]),
+        (
+            ["--profile", "work", "ls", "--humanize", "jasmin/"],
+            ["--profile", "work", "ls", "--humanize"],
+        ),
+        (["ls", "--exclude", "tmp*", "jasmin/"], ["ls", "--exclude", "tmp*"]),
+        (["ls", "jasmin/", "--humanize"], ["ls", "--humanize"]),
+    ],
+)
+def test_listing_endpoint_lists_buckets(aliases, arguments, expected):
+    """
+    Listing an endpoint should select it without passing an empty S3 URL.
+    """
+
+    resolution = resolve_paths(arguments, aliases)
+    assert resolution.arguments == expected
+    assert resolution.endpoint == aliases["jasmin"]
+    assert resolution.bucket_listing
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (["cp", "file", "jasmin/"], ["cp", "file", "s3://"]),
+        (
+            ["--profile", "ls", "cp", "file", "jasmin/"],
+            ["--profile", "ls", "cp", "file", "s3://"],
+        ),
+        (
+            ["ls", "--exclude", "jasmin/", "jasmin/bucket/"],
+            ["ls", "--exclude", "s3://", "s3://bucket/"],
+        ),
+    ],
+)
+def test_endpoint_is_not_removed_from_other_arguments(aliases, arguments, expected):
+    """
+    Only an ls endpoint target should be omitted.
+    """
+
+    assert resolve_paths(arguments, aliases).arguments == expected
+
+
+def test_endpoint_listing_runs_s5cmd_with_endpoint_credentials(aliases, monkeypatch):
+    """
+    The CLI runs native bucket listing with the selected endpoint credentials.
+    """
+
+    run = Mock(return_value=0)
+    monkeypatch.setattr(cli, "read_config", Mock(return_value=aliases))
+    monkeypatch.setattr(cli, "run_s5cmd", run)
+
+    assert cli.main(["ls", "jasmin/"]) == 0
+    run.assert_called_once_with(["ls"], aliases["jasmin"], bucket_listing=True)
 
 
 def test_local_path_is_preserved(aliases):

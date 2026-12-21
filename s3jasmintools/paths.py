@@ -21,6 +21,58 @@ class Resolution:
 
     arguments: list[str]
     endpoint: Endpoint
+    bucket_listing: bool = False
+
+
+def _ls_target_index(arguments: list[str]) -> int | None:
+    """
+    Find the sole ls path while distinguishing it from option values.
+    """
+
+    global_values = {
+        "--credentials-file", "--endpoint-url", "--log", "--numworkers",
+        "--profile", "--request-payer", "--retry-count", "-r",
+    }
+    global_flags = {
+        "--dry-run", "--json", "--no-sign-request", "--no-verify-ssl",
+        "--stat", "--use-list-objects-v1",
+    }
+    ls_flags = {
+        "--etag", "-e", "--humanize", "-H", "--storage-class", "-s",
+        "--all-versions", "--show-fullpath",
+    }
+    index = 0
+    while index < len(arguments) and arguments[index].startswith("-"):
+        option, equals, _ = arguments[index].partition("=")
+        if option in global_values:
+            index += 1 if equals else 2
+        elif option in global_flags:
+            index += 1
+        else:
+            return None
+
+    if index >= len(arguments) or arguments[index] != "ls":
+        return None
+
+    targets = []
+    index += 1
+    while index < len(arguments):
+        argument = arguments[index]
+        if argument == "--":
+            targets.extend(range(index + 1, len(arguments)))
+            break
+        option, equals, _ = argument.partition("=")
+        if option == "--exclude":
+            index += 1 if equals else 2
+        elif option in ls_flags:
+            index += 1
+        elif argument.startswith("-"):
+            return None
+        else:
+            targets.append(index)
+            index += 1
+
+    return targets[0] if len(targets) == 1 else None
 
 
 def resolve_paths(
@@ -77,8 +129,14 @@ def resolve_paths(
             "Use one endpoint alias per s3j command."
         )
 
+    target_index = _ls_target_index(arguments)
+    bucket_listing = target_index is not None and resolved[target_index] == "s3://"
+    if bucket_listing and target_index is not None:
+        del resolved[target_index]
+
     endpoint_name = endpoint_names[0]
     return Resolution(
         arguments=resolved,
         endpoint=aliases[endpoint_name],
+        bucket_listing=bucket_listing,
     )

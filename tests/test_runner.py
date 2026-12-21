@@ -2,7 +2,10 @@
 Tests for s5cmd process execution.
 """
 
-from unittest.mock import patch
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import shutil
+from threading import Thread
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -56,3 +59,118 @@ def test_missing_executable(mock_which):
 
     with pytest.raises(RunnerError, match="s5cmd was not found"):
         run_s5cmd(["ls", "s3://bucket/"], endpoint)
+
+
+@pytest.mark.parametrize("arguments", [["ls"], ["--json=false", "ls"]])
+def test_bucket_listing_formats_lines_and_preserves_errors(
+    tmp_path, monkeypatch, capfdbinary, arguments
+):
+    """
+    Bucket output is streamed in directory style without hiding errors.
+    """
+
+    executable = tmp_path / "s5cmd"
+    executable.write_text(
+        "#!/usr/bin/env python3\n"
+        "import sys\n"
+        "print('2026/12/12 08:51:54  s3://dyamond-5k', flush=True)\n"
+        "print('2026/12/09 09:47:25  s3://stac', flush=True)\n"
+        "print('other output', flush=True)\n"
+        "print('listing failed', file=sys.stderr, flush=True)\n"
+        "sys.exit(7)\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o755)
+    monkeypatch.setattr(
+        "s3jasmintools.runner.shutil.which", Mock(return_value=str(executable))
+    )
+    endpoint = Endpoint("jasmin", "https://objects", "access", "secret")
+
+    result = run_s5cmd(arguments, endpoint, bucket_listing=True)
+
+    output = capfdbinary.readouterr()
+    assert result == 7
+    assert output.out == (
+        b" " * 34 + b"BKT  dyamond-5k/\n"
+        + b" " * 34 + b"BKT  stac/\n"
+        + b"other output\n"
+    )
+    assert output.err == b"listing failed\n"
+
+
+def test_bucket_listing_with_s5cmd_and_local_s3(monkeypatch, capfdbinary):
+    """
+    Verify real s5cmd bucket output against a local S3 response.
+    """
+
+    if shutil.which("s5cmd") is None:
+        pytest.skip("s5cmd is not installed")
+
+    class BucketResponse(BaseHTTPRequestHandler):
+        """
+        Serve a minimal ListBuckets response.
+        """
+
+        def do_GET(self):
+            """
+            Return two buckets without contacting an object store.
+            """
+
+            body = (
+                b'<?xml version="1.0" encoding="UTF-8"?>'
+                b'<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                b"<Buckets>"
+                b"<Bucket><Name>dyamond-5k</Name>"
+                b"<CreationDate>2026-12-12T08:51:54Z</CreationDate></Bucket>"
+                b"<Bucket><Name>stac</Name>"
+                b"<CreationDate>2026-12-09T09:47:25Z</CreationDate></Bucket>"
+                b"</Buckets></ListAllMyBucketsResult>"
+            )
+            self.send_response(200)
+            self.send_header("Content-Type", "application/xml")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            """
+            Suppress HTTP server request logging.
+            """
+
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    monkeypatch.delenv("AWS_SESSION_TOKEN", raising=False)
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), BucketResponse)
+    thread = Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        endpoint = Endpoint(
+            "jasmin", f"http://127.0.0.1:{server.server_port}", "access", "secret"
+        )
+        result = run_s5cmd(["ls"], endpoint, bucket_listing=True)
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+    output = capfdbinary.readouterr()
+    assert result == 0
+    assert output.out == b" " * 34 + b"BKT  dyamond-5k/\n" + b" " * 34 + b"BKT  stac/\n"
+    assert output.err == b""
+
+
+@pytest.mark.parametrize("option", ["--json", "--json=true", "--show-fullpath"])
+@patch("s3jasmintools.runner.subprocess.run")
+@patch("s3jasmintools.runner.shutil.which", return_value="/usr/bin/s5cmd")
+def test_bucket_listing_preserves_native_output_options(mock_which, mock_run, option):
+    """
+    Structured and full-path listing output must remain s5cmd's native output.
+    """
+
+    mock_run.return_value.returncode = 0
+    endpoint = Endpoint("jasmin", "https://objects", "access", "secret")
+
+    assert run_s5cmd([option, "ls"], endpoint, bucket_listing=True) == 0
+    assert mock_run.call_args.kwargs.get("stdout") is None
+    mock_which.assert_called_once_with("s5cmd")
