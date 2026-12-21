@@ -39,6 +39,7 @@ a trailing slash or wildcard:
 
 ```bash
 s3j ls jasmin/mybucket/folder
+s3j ls -r jasmin/mybucket/folder
 s3j du --humanize jasmin/mybucket
 s3j du jasmin/mybucket/folder
 ```
@@ -47,6 +48,8 @@ Folder detection makes a bounded S3 list request and requires list permission.
 If a prefix has contents, it takes precedence over an object of the same name.
 Without contents, an object remains an object, even when it is empty.
 The `du` calculation lists objects but does not download them.
+Use `ls -r` or `ls --recursive` to list all objects beneath a bucket or
+folder; recursive listings cannot start at an endpoint alias alone.
 
 View remote files with the wrapper-owned `more` command:
 

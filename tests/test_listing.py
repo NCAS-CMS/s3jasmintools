@@ -143,6 +143,104 @@ def test_dry_run_does_not_query_folder(endpoint, monkeypatch, capsys):
     client.assert_not_called()
 
 
+@pytest.mark.parametrize("flag", ["-r", "--recursive", "--recursive=true"])
+@pytest.mark.parametrize("path", ["jasmin/bucket", "jasmin/bucket/"])
+def test_recursive_bucket_listing(endpoint, monkeypatch, flag, path):
+    """
+    Recursive bucket listings pass a wildcard to s5cmd without a probe.
+    """
+
+    client = Mock()
+    monkeypatch.setattr("s3jasmintools.listing.boto3.client", client)
+    monkeypatch.setattr(cli, "read_config", Mock(return_value={"jasmin": endpoint}))
+    runner = Mock(return_value=0)
+    monkeypatch.setattr(cli, "run_s5cmd", runner)
+
+    assert cli.main(["ls", flag, path]) == 0
+    runner.assert_called_once_with(
+        ["ls", "s3://bucket/*"], endpoint, bucket_listing=False
+    )
+    client.assert_not_called()
+
+
+def test_recursive_endpoint_listing_is_rejected(endpoint, monkeypatch, capsys):
+    """
+    Recursing across an entire endpoint is not supported.
+    """
+
+    monkeypatch.setattr(cli, "read_config", Mock(return_value={"jasmin": endpoint}))
+    runner = Mock()
+    monkeypatch.setattr(cli, "run_s5cmd", runner)
+    assert cli.main(["ls", "-r", "jasmin/"]) == 2
+    assert "bucket or folder" in capsys.readouterr().err
+    runner.assert_not_called()
+
+
+def test_recursive_option_does_not_consume_global_retry_or_exclude(
+    endpoint, monkeypatch
+):
+    """
+    Global -r and a literal option value are distinct from ls -r.
+    """
+
+    monkeypatch.setattr(cli, "read_config", Mock(return_value={"jasmin": endpoint}))
+    runner = Mock(return_value=0)
+    monkeypatch.setattr(cli, "run_s5cmd", runner)
+    assert cli.main([
+        "-r", "3", "ls", "--exclude", "-r", "--recursive", "jasmin/bucket/"
+    ]) == 0
+    runner.assert_called_once_with(
+        ["-r", "3", "ls", "--exclude", "-r", "s3://bucket/*"],
+        endpoint, bucket_listing=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (["ls", "--recursive=false", "jasmin/bucket/"], ["ls", "s3://bucket/"]),
+        (["ls", "--recursive", "--recursive=false", "jasmin/bucket/"],
+         ["ls", "s3://bucket/"]),
+        (["ls", "-r", "jasmin/bucket/folder/*"], ["ls", "s3://bucket/folder/*"]),
+        (["ls", "--exclude", "--recursive", "jasmin/bucket/"],
+         ["ls", "--exclude", "--recursive", "s3://bucket/"]),
+    ],
+)
+def test_recursive_option_preserves_explicit_arguments(
+    endpoint, monkeypatch, arguments, expected
+):
+    """
+    Preserve false flags, wildcard targets, and literal option values.
+    """
+
+    monkeypatch.setattr(cli, "read_config", Mock(return_value={"jasmin": endpoint}))
+    runner = Mock(return_value=0)
+    monkeypatch.setattr(cli, "run_s5cmd", runner)
+    assert cli.main(arguments) == 0
+    runner.assert_called_once_with(expected, endpoint, bucket_listing=False)
+
+
+def test_invalid_recursive_value_is_reported(capsys):
+    """
+    Invalid recursive values are reported rather than silently ignored.
+    """
+
+    assert cli.main(["ls", "--recursive=maybe", "jasmin/bucket"]) == 2
+    assert "Invalid value for --recursive" in capsys.readouterr().err
+
+
+def test_recursive_help_is_visible(monkeypatch, capsys):
+    """
+    The wrapper advertises its recursive option alongside native ls help.
+    """
+
+    native_help = Mock(return_value=0)
+    monkeypatch.setattr("s3jasmintools.runner.run_s5cmd_help", native_help)
+    assert cli.main(["ls", "--help"]) == 0
+    assert "--recursive" in capsys.readouterr().out
+    native_help.assert_called_once_with(["ls", "--help"])
+
+
 def test_folder_probe_error_is_reported(endpoint, monkeypatch, capsys):
     """
     A failed folder lookup must not silently produce a misleading result.
@@ -261,6 +359,15 @@ def test_real_s5cmd_against_local_s3(monkeypatch, capfd):
         assert run("du", "jasmin/bucket/folder/") == folder_usage
         assert run("ls", "jasmin/bucket/folder") == run("ls", "jasmin/bucket/folder/")
         assert "0 bytes in 1 objects" in run("du", "jasmin/bucket/empty")
+        recursive = run("ls", "jasmin/bucket/folder/*")
+        assert "sub/b" in recursive
+        assert run("ls", "-r", "jasmin/bucket/folder") == recursive
+        assert run("ls", "--recursive", "jasmin/bucket/folder/") == recursive
+        assert run("ls", "-r", "jasmin/bucket") == run("ls", "jasmin/bucket/*")
+        assert run("ls", "-r", "jasmin/bucket/empty") == run("ls", "jasmin/bucket/empty")
+        assert run("--json", "ls", "-r", "jasmin/bucket/folder/") == run(
+            "--json", "ls", "jasmin/bucket/folder/*"
+        )
     finally:
         server.shutdown()
         server.server_close()

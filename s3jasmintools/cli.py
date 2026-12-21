@@ -6,7 +6,7 @@ import os
 import sys
 
 from .config import ConfigError, get_endpoint, read_config
-from .paths import PathError, resolve_paths
+from .paths import PathError, listing_command, resolve_paths
 from .more import MoreError
 from .runner import RunnerError, run_s5cmd
 
@@ -103,10 +103,19 @@ def main(argv: list[str] | None = None) -> int:
 
             return run_more_command(s5cmd_arguments, config_file)
 
+        from .listing import extract_recursive, prepare_listing
+
+        s5cmd_arguments, recursive = extract_recursive(s5cmd_arguments)
         if any(argument in ("--help", "-h") for argument in s5cmd_arguments):
             from .runner import run_s5cmd_help
 
             try:
+                command = listing_command(s5cmd_arguments)
+                if command is not None and command[0] == "ls":
+                    print(
+                        "s3j ls option: -r, --recursive  list folder contents recursively\n",
+                        flush=True,
+                    )
                 return run_s5cmd_help(s5cmd_arguments)
             except RunnerError as error:
                 print(f"s3j: error: {error}", file=sys.stderr)
@@ -115,9 +124,9 @@ def main(argv: list[str] | None = None) -> int:
         aliases = read_config(config_file)
         resolution = resolve_paths(s5cmd_arguments, aliases)
         endpoint = get_endpoint(aliases, resolution.endpoint.name)
-        from .listing import prepare_listing
-
-        arguments = prepare_listing(resolution.arguments, endpoint)
+        if recursive and resolution.bucket_listing:
+            raise ConfigError("Recursive listing requires a bucket or folder target")
+        arguments = prepare_listing(resolution.arguments, endpoint, recursive=recursive)
         return run_s5cmd(
             arguments,
             endpoint,

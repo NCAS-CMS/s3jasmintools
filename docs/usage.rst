@@ -39,6 +39,19 @@ Listing folders and disk usage
    s3j du --humanize jasmin/mybucket
    s3j du jasmin/mybucket/folder
 
+Use ``-r`` or ``--recursive`` after ``ls`` to list objects at every depth
+within a bucket or folder:
+
+.. code-block:: console
+
+   s3j ls -r jasmin/mybucket
+   s3j ls --recursive jasmin/mybucket/folder
+
+Recursive listing requires a bucket or folder; it cannot start at an
+endpoint alias alone.
+It uses s5cmd's wildcard listing and does not download object contents.
+The global ``-r`` option before ``ls`` remains s5cmd's retry-count option.
+
 Folder detection checks whether the slash-terminated prefix contains an
 object, ignoring a marker object whose name is the prefix itself.
 When it does, the folder contents take precedence over an object with the

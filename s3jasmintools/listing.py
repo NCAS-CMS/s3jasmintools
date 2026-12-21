@@ -10,7 +10,38 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from .config import ConfigError, Endpoint
-from .paths import listing_target
+from .paths import listing_command, listing_target
+
+
+def extract_recursive(arguments: list[str]) -> tuple[list[str], bool]:
+    """
+    Remove wrapper-owned recursive flags from ls command options.
+    """
+
+    found = listing_command(arguments)
+    if found is None or found[0] != "ls":
+        return arguments, False
+
+    result = arguments[:found[1] + 1]
+    recursive = False
+    index = found[1] + 1
+    while index < len(arguments):
+        argument = arguments[index]
+        if argument == "--":
+            result.extend(arguments[index:])
+            break
+        option, equals, value = argument.partition("=")
+        if option in {"-r", "--recursive"}:
+            if equals and value.lower() not in {"true", "false", "t", "f", "1", "0"}:
+                raise ConfigError(f"Invalid value for {option}: {value!r}")
+            recursive = not equals or value.lower() in {"true", "t", "1"}
+        else:
+            result.append(argument)
+            if option == "--exclude" and not equals and index + 1 < len(arguments):
+                index += 1
+                result.append(arguments[index])
+        index += 1
+    return result, recursive
 
 
 def _global_options(arguments: list[str], command: str) -> dict[str, str]:
@@ -42,7 +73,9 @@ def _enabled(options: dict[str, str], name: str) -> bool:
     return name in options and options[name].lower() not in {"false", "0", "f"}
 
 
-def prepare_listing(arguments: list[str], endpoint: Endpoint) -> list[str]:
+def prepare_listing(
+    arguments: list[str], endpoint: Endpoint, *, recursive: bool = False
+) -> list[str]:
     """
     Expand buckets and nonempty folder prefixes for ls and du.
     """
@@ -61,10 +94,14 @@ def prepare_listing(arguments: list[str], endpoint: Endpoint) -> list[str]:
 
     result = arguments.copy()
     if not key:
-        result[index] = f"s3://{bucket}/" + ("*" if command == "du" else "")
+        result[index] = f"s3://{bucket}/" + (
+            "*" if command == "du" or recursive else ""
+        )
         return result
     if command == "ls" and path.endswith("/"):
-        return arguments
+        if recursive:
+            result[index] = path + "*"
+        return result
     if command == "du" and any(
         arg == "--version-id" or arg.startswith("--version-id=")
         for arg in arguments
@@ -117,5 +154,7 @@ def prepare_listing(arguments: list[str], endpoint: Endpoint) -> list[str]:
         raise ConfigError(f"Could not check folder contents for {path}: {error}") from error
 
     if has_contents:
-        result[index] = f"s3://{bucket}/{prefix}" + ("*" if command == "du" else "")
+        result[index] = f"s3://{bucket}/{prefix}" + (
+            "*" if command == "du" or recursive else ""
+        )
     return result

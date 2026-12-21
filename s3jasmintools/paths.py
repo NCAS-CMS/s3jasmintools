@@ -24,9 +24,9 @@ class Resolution:
     bucket_listing: bool = False
 
 
-def listing_target(arguments: list[str]) -> tuple[str, int] | None:
+def listing_command(arguments: list[str]) -> tuple[str, int] | None:
     """
-    Find the sole ls or du target while distinguishing it from option values.
+    Find an ls or du command after its global options.
     """
 
     global_values = {
@@ -37,11 +37,6 @@ def listing_target(arguments: list[str]) -> tuple[str, int] | None:
         "--dry-run", "--json", "--no-sign-request", "--no-verify-ssl",
         "--stat", "--use-list-objects-v1",
     }
-    ls_flags = {
-        "--etag", "-e", "--humanize", "-H", "--storage-class", "-s",
-        "--all-versions", "--show-fullpath",
-    }
-    du_flags = {"--group", "-g", "--humanize", "-H", "--all-versions"}
     index = 0
     while index < len(arguments) and arguments[index].startswith("-"):
         option, equals, _ = arguments[index].partition("=")
@@ -55,7 +50,23 @@ def listing_target(arguments: list[str]) -> tuple[str, int] | None:
     if index >= len(arguments) or arguments[index] not in {"ls", "du"}:
         return None
 
-    command = arguments[index]
+    return arguments[index], index
+
+
+def listing_target(arguments: list[str]) -> tuple[str, int] | None:
+    """
+    Find the sole ls or du target while distinguishing it from option values.
+    """
+
+    found = listing_command(arguments)
+    if found is None:
+        return None
+    command, index = found
+    ls_flags = {
+        "--etag", "-e", "--humanize", "-H", "--storage-class", "-s",
+        "--all-versions", "--show-fullpath",
+    }
+    du_flags = {"--group", "-g", "--humanize", "-H", "--all-versions"}
     flags = ls_flags if command == "ls" else du_flags
     targets = []
     index += 1
