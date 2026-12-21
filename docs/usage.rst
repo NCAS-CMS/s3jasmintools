@@ -13,7 +13,7 @@ Remote paths use MinIO-style alias notation.
    s3j rm jasmin/mybucket/old.nc
 
 The wrapper converts remote aliases to ``s3://bucket/key`` paths.
-The remaining arguments are passed to ``s5cmd`` unchanged.
+Except for wrapper-owned commands, arguments are passed to ``s5cmd`` unchanged.
 
 Each invocation must use exactly one endpoint alias.
 Command help is passed through to s5cmd:
@@ -22,6 +22,33 @@ Command help is passed through to s5cmd:
 
    s3j cp --help
    s3j ls --help
+
+Viewing remote files
+--------------------
+
+Use ``s3j more alias/bucket/key`` to read a single remote object.
+
+.. code-block:: console
+
+   s3j more jasmin/mybucket/notes.txt
+   s3j more jasmin/mybucket/config.json
+   s3j more jasmin/mybucket/data.nc
+   s3j more --help
+
+UTF-8 text streams to the system ``more`` pager on a terminal.
+Redirected or piped output is written directly, without an interactive pager.
+JSON files are pretty-printed with two-space indentation.
+Valid JSON objects and arrays are also recognised without a JSON extension.
+Malformed ``.json`` files report an error; other non-JSON text is unchanged.
+JSON must fit in memory to be formatted.
+
+HDF5 and NetCDF4 files display the metadata produced by ``p5dump``.
+The Python function behind ``p5dump`` reads a seekable fsspec file using the
+selected alias's endpoint and credentials.
+The complete remote data file is not downloaded first.
+Formatted JSON and metadata output use temporary files that are removed on exit.
+Classic NetCDF3 and other binary formats are not supported.
+Remote paths with spaces should be quoted.
 
 Bucket and access management
 ----------------------------

@@ -7,6 +7,7 @@ import sys
 
 from .config import ConfigError, get_endpoint, read_config
 from .paths import PathError, resolve_paths
+from .more import MoreError
 from .runner import RunnerError, run_s5cmd
 
 
@@ -17,6 +18,7 @@ def wrapper_help() -> str:
 
     return """usage: s3j [--config FILE] <s5cmd arguments>
        s3j [--config FILE] {bucket,access,policy} ...
+       s3j [--config FILE] more alias/bucket/key
 
 Run s5cmd with endpoint credentials from ~/.mc/config.json.
 
@@ -32,6 +34,9 @@ Control-plane commands use endpoint/bucket targets, for example:
   s3j bucket create jasmin/mybucket
   s3j access anon-read grant jasmin/mybucket
   s3j policy get jasmin/mybucket
+
+View remote text, JSON or HDF5/NetCDF4 metadata:
+  s3j more jasmin/mybucket/data.nc
 
 All other arguments and options are passed to s5cmd.
 """
@@ -68,7 +73,7 @@ def extract_config_argument(arguments: list[str]) -> tuple[list[str], str | None
 
 def main(argv: list[str] | None = None) -> int:
     """
-    Process wrapper arguments and execute s5cmd.
+    Process wrapper arguments and dispatch wrapper commands or execute s5cmd.
     """
 
     if "_ARGCOMPLETE" in os.environ:
@@ -93,6 +98,11 @@ def main(argv: list[str] | None = None) -> int:
 
             return run_access_command(s5cmd_arguments, config_file)
 
+        if s5cmd_arguments[0] == "more":
+            from .more import run_more_command
+
+            return run_more_command(s5cmd_arguments, config_file)
+
         if any(argument in ("--help", "-h") for argument in s5cmd_arguments):
             from .runner import run_s5cmd_help
 
@@ -109,6 +119,6 @@ def main(argv: list[str] | None = None) -> int:
             resolution.arguments,
             endpoint,
         )
-    except (ConfigError, PathError, RunnerError) as error:
+    except (ConfigError, PathError, RunnerError, MoreError) as error:
         print(f"s3j: error: {error}", file=sys.stderr)
         return 2

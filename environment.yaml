@@ -4,6 +4,9 @@ channels:
 dependencies:
   - argcomplete>=3
   - boto3>=1.34
+  - fsspec
+  - s3fs
+  - pyfive>=1.3.1
   - python>=3.10
   - pytest>=8
   - s5cmd

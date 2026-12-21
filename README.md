@@ -31,8 +31,23 @@ Each invocation must use exactly one alias.
 Use `--config FILE` or `S3J_CONFIG` to select a different MinIO configuration.
 
 Use `s3j --help` for wrapper help.
-Command-specific help is passed directly to s5cmd, for example
+Help for s5cmd commands is passed directly to s5cmd, for example
 `s3j cp --help`.
+
+View remote files with the wrapper-owned `more` command:
+
+```bash
+s3j more jasmin/mybucket/notes.txt
+s3j more jasmin/mybucket/config.json
+s3j more jasmin/mybucket/data.nc
+```
+
+Text streams to system `more`, JSON is pretty-printed, and HDF5/NetCDF4
+metadata is displayed using the Python function behind `p5dump`.
+Remote reads use fsspec/s3fs and the selected alias's credentials.
+Piped output bypasses the interactive pager.
+Classic NetCDF3 and other binary formats are unsupported.
+Use `s3j more --help` for command help.
 
 Bucket administration and bucket-policy commands use the same explicit
 endpoint aliases and credentials:
