@@ -19,6 +19,8 @@ def wrapper_help() -> str:
     return """usage: s3j [--config FILE] <s5cmd arguments>
        s3j [--config FILE] {bucket,access,policy} ...
        s3j [--config FILE] more alias/bucket/key
+       s3j [--config FILE] mkdir alias/bucket/folder
+       s3j [--config FILE] [--force] rmdir alias/bucket[/folder]
 
 Run s5cmd with endpoint credentials from ~/.mc/config.json.
 
@@ -37,6 +39,11 @@ Control-plane commands use endpoint/bucket targets, for example:
 
 View remote text, JSON or HDF5/NetCDF4 metadata:
   s3j more jasmin/mybucket/data.nc
+
+Create an empty folder, or remove an empty bucket or folder:
+  s3j mkdir jasmin/mybucket/folder
+  s3j rmdir jasmin/mybucket/folder
+  s3j --force rmdir jasmin/mybucket/folder
 
 All other arguments and options are passed to s5cmd.
 """
@@ -102,6 +109,20 @@ def main(argv: list[str] | None = None) -> int:
             from .more import run_more_command
 
             return run_more_command(s5cmd_arguments, config_file)
+
+        if s5cmd_arguments[0] == "mkdir":
+            from .mkdir import run_mkdir_command
+
+            return run_mkdir_command(s5cmd_arguments[1:], config_file)
+
+        if s5cmd_arguments[0] == "rmdir":
+            from .rmdir import run_rmdir_command
+
+            return run_rmdir_command(s5cmd_arguments[1:], config_file)
+        if s5cmd_arguments[:2] == ["--force", "rmdir"]:
+            from .rmdir import run_rmdir_command
+
+            return run_rmdir_command(["--force", *s5cmd_arguments[2:]], config_file)
 
         from .listing import extract_recursive, prepare_listing
 

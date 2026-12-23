@@ -4,7 +4,7 @@ Resolve MinIO aliases in s5cmd argument lists.
 
 from dataclasses import dataclass
 
-from .config import ConfigError, Endpoint
+from .config import ConfigError, Endpoint, get_endpoint
 
 
 class PathError(ConfigError):
@@ -22,6 +22,23 @@ class Resolution:
     arguments: list[str]
     endpoint: Endpoint
     bucket_listing: bool = False
+
+
+def parse_directory_target(
+    target: str, aliases: dict[str, Endpoint]
+) -> tuple[Endpoint, str, str]:
+    """
+    Resolve an endpoint, bucket, and optional literal folder prefix.
+    """
+
+    parts = target.split("/", 2)
+    if len(parts) < 2 or not parts[0] or not parts[1]:
+        raise PathError("Target must use endpoint/bucket[/folder] notation")
+    endpoint = get_endpoint(aliases, parts[0])
+    bucket = parts[1]
+    key = parts[2] if len(parts) == 3 else ""
+    prefix = key if not key or key.endswith("/") else key + "/"
+    return endpoint, bucket, prefix
 
 
 def listing_command(arguments: list[str]) -> tuple[str, int] | None:

@@ -51,6 +51,22 @@ The `du` calculation lists objects but does not download them.
 Use `ls -r` or `ls --recursive` to list all objects beneath a bucket or
 folder; recursive listings cannot start at an endpoint alias alone.
 
+Create an empty folder marker with `s3j mkdir jasmin/mybucket/folder`.
+It fails if the folder or an object at that name already exists.
+The existence check and write are not atomic, so concurrent writes can race.
+
+Remove an empty bucket or empty folder marker with `s3j rmdir`:
+
+```bash
+s3j rmdir jasmin/mybucket/folder
+s3j --force rmdir jasmin/mybucket
+```
+
+Forced removal reports the object count and size and requires confirmation.
+It refuses versioned buckets, and it can partially complete if an error occurs.
+Checks before deletion reduce but cannot eliminate concurrent-write risks.
+See the usage documentation for folder-marker and permission details.
+
 View remote files with the wrapper-owned `more` command:
 
 ```bash
