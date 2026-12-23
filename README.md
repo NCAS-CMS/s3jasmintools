@@ -139,3 +139,15 @@ Remote suggestions require read-only S3 list permissions.
 Each request uses the selected alias and returns at most one page of results.
 Type a longer object prefix if the desired object is not in the first page.
 Connection and read timeouts are short, and failed requests are not retried.
+
+## Documentation
+
+The Sphinx documentation uses Markdown with MyST.
+Install the documentation dependencies and build the HTML with:
+
+```bash
+pip install -e '.[docs]'
+sphinx-build -b html docs docs/_build/html
+```
+
+Open `docs/_build/html/index.html` to view the result.
