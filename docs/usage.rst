@@ -19,6 +19,12 @@ Listing an endpoint alone, such as ``s3j ls jasmin/``, lists its buckets.
 Bucket listings use ``BKT  name/`` in the same column as directory entries.
 The native s5cmd output is retained with ``--json`` or ``--show-fullpath``.
 
+On a terminal, s3j-managed text highlights endpoint aliases in cyan and bucket
+names in magenta where they appear.
+Other text remains in the terminal's default colour.
+Set ``NO_COLOR`` to a nonempty value to disable colours.
+Redirected output, JSON, and native s5cmd output remain uncoloured by s3j.
+
 Each invocation must use exactly one endpoint alias.
 Command help is passed through to s5cmd, except for wrapper-owned commands
 and ``du``:
@@ -37,14 +43,16 @@ Listing folders and disk usage
 .. code-block:: console
 
    s3j ls jasmin/mybucket/folder
+   s3j ls --raw-bytes jasmin/mybucket/folder
    s3j du jasmin/mybucket
    s3j du --raw-bytes jasmin/mybucket
    s3j du jasmin/mybucket/folder
 
-``du`` displays human-readable sizes by default.
-Use ``--raw-bytes`` for the exact size in bytes.
-Text output identifies the original alias target, including any wildcard.
-JSON output retains the native s5cmd format and its ``s3://`` source.
+``ls`` and ``du`` display human-readable sizes by default.
+Use ``--raw-bytes`` with either command for exact sizes in bytes.
+``ls --humanize`` and ``ls -H`` remain available for compatibility.
+``du`` text output identifies the original alias target, including any wildcard.
+JSON output retains the native s5cmd format.
 The former ``du --humanize`` and ``du -H`` options are no longer accepted.
 
 Use ``-r`` or ``--recursive`` after ``ls`` to list objects at every depth

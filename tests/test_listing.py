@@ -158,7 +158,7 @@ def test_recursive_bucket_listing(endpoint, monkeypatch, flag, path):
 
     assert cli.main(["ls", flag, path]) == 0
     runner.assert_called_once_with(
-        ["ls", "s3://bucket/*"], endpoint, bucket_listing=False
+        ["ls", "--humanize", "s3://bucket/*"], endpoint, bucket_listing=False
     )
     client.assert_not_called()
 
@@ -190,7 +190,7 @@ def test_recursive_option_does_not_consume_global_retry_or_exclude(
         "-r", "3", "ls", "--exclude", "-r", "--recursive", "jasmin/bucket/"
     ]) == 0
     runner.assert_called_once_with(
-        ["-r", "3", "ls", "--exclude", "-r", "s3://bucket/*"],
+        ["-r", "3", "ls", "--humanize", "--exclude", "-r", "s3://bucket/*"],
         endpoint, bucket_listing=False,
     )
 
@@ -198,12 +198,14 @@ def test_recursive_option_does_not_consume_global_retry_or_exclude(
 @pytest.mark.parametrize(
     ("arguments", "expected"),
     [
-        (["ls", "--recursive=false", "jasmin/bucket/"], ["ls", "s3://bucket/"]),
+        (["ls", "--recursive=false", "jasmin/bucket/"],
+         ["ls", "--humanize", "s3://bucket/"]),
         (["ls", "--recursive", "--recursive=false", "jasmin/bucket/"],
-         ["ls", "s3://bucket/"]),
-        (["ls", "-r", "jasmin/bucket/folder/*"], ["ls", "s3://bucket/folder/*"]),
+         ["ls", "--humanize", "s3://bucket/"]),
+        (["ls", "-r", "jasmin/bucket/folder/*"],
+         ["ls", "--humanize", "s3://bucket/folder/*"]),
         (["ls", "--exclude", "--recursive", "jasmin/bucket/"],
-         ["ls", "--exclude", "--recursive", "s3://bucket/"]),
+         ["ls", "--humanize", "--exclude", "--recursive", "s3://bucket/"]),
     ],
 )
 def test_recursive_option_preserves_explicit_arguments(
@@ -237,8 +239,61 @@ def test_recursive_help_is_visible(monkeypatch, capsys):
     native_help = Mock(return_value=0)
     monkeypatch.setattr("s3jasmintools.runner.run_s5cmd_help", native_help)
     assert cli.main(["ls", "--help"]) == 0
-    assert "--recursive" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "--recursive" in output
+    assert "--raw-bytes" in output
     native_help.assert_called_once_with(["ls", "--help"])
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected", "bucket_listing"),
+    [
+        (["ls", "jasmin/bucket"], ["ls", "--humanize", "s3://bucket/"], False),
+        (["ls", "--raw-bytes", "jasmin/bucket"], ["ls", "s3://bucket/"], False),
+        (["ls", "jasmin/bucket", "--raw-bytes"], ["ls", "s3://bucket/"], False),
+        (["ls", "--raw-bytes=false", "jasmin/bucket"],
+         ["ls", "--humanize", "s3://bucket/"], False),
+        (["ls", "-H", "jasmin/bucket"], ["ls", "--humanize", "s3://bucket/"], False),
+        (["ls", "--humanize=false", "jasmin/bucket"], ["ls", "s3://bucket/"], False),
+        (["ls", "--raw-bytes", "--humanize", "jasmin/bucket"],
+         ["ls", "--humanize", "s3://bucket/"], False),
+        (["ls", "--exclude", "--raw-bytes", "jasmin/bucket"],
+         ["ls", "--humanize", "--exclude", "--raw-bytes", "s3://bucket/"], False),
+        (["--json", "ls", "jasmin/bucket"], ["--json", "ls", "s3://bucket/"], False),
+        (["--json=false", "ls", "jasmin/bucket"],
+         ["--json=false", "ls", "--humanize", "s3://bucket/"], False),
+        (["--profile", "ls", "--json", "ls", "jasmin/bucket"],
+         ["--profile", "ls", "--json", "ls", "s3://bucket/"], False),
+        (["ls", "--show-fullpath", "jasmin/bucket"],
+         ["ls", "--show-fullpath", "s3://bucket/"], False),
+        (["ls", "--show-fullpath=false", "jasmin/bucket"],
+         ["ls", "--humanize", "--show-fullpath=false", "s3://bucket/"], False),
+        (["ls", "--raw-bytes", "jasmin/"], ["ls"], True),
+        (["ls", "jasmin/"], ["ls", "--humanize"], True),
+        (["ls", "--", "jasmin/bucket/*"],
+         ["ls", "--humanize", "--", "s3://bucket/*"], False),
+    ],
+)
+def test_ls_size_options(endpoint, monkeypatch, arguments, expected, bucket_listing):
+    """
+    Default to human-readable sizes while preserving explicit options and targets.
+    """
+
+    monkeypatch.setattr(cli, "read_config", Mock(return_value={"jasmin": endpoint}))
+    runner = Mock(return_value=0)
+    monkeypatch.setattr(cli, "run_s5cmd", runner)
+    assert cli.main(arguments) == 0
+    runner.assert_called_once_with(expected, endpoint, bucket_listing=bucket_listing)
+
+
+@pytest.mark.parametrize("option", ["--raw-bytes=maybe", "--humanize=maybe"])
+def test_ls_invalid_size_options_are_reported(option, capsys):
+    """
+    Invalid boolean size options fail before contacting an endpoint.
+    """
+
+    assert cli.main(["ls", option, "jasmin/bucket"]) == 2
+    assert "Invalid value" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -348,7 +403,8 @@ def test_real_s5cmd_against_local_s3(monkeypatch, capfd):
             limit = int(query.get("max-keys", ["1000"])[0])
             objects = {
                 "empty": 0, "folder": 9, "folder/": 0,
-                "folder/a": 1536, "folder/sub/b": 2048, "sp ace:é": 42,
+                "folder/a": 1536, "folder/sub/b": 2048,
+                "huge.nc": 600782654, "sp ace:é": 42,
             }
             entries = []
             prefixes = set()
@@ -439,6 +495,34 @@ def test_real_s5cmd_against_local_s3(monkeypatch, capfd):
         assert native_output.err == ""
         assert json_usage == native_output.out
         assert run("ls", "jasmin/bucket/folder") == run("ls", "jasmin/bucket/folder/")
+        human_ls = run("ls", "jasmin/bucket/folder/*")
+        raw_ls = run("ls", "--raw-bytes", "jasmin/bucket/folder/*")
+        assert "1.5K" in human_ls
+        assert "1536" in raw_ls
+        assert run("ls", "--humanize", "jasmin/bucket/folder/*") == human_ls
+        assert run("ls", "--raw-bytes", "-r", "jasmin/bucket/folder") == raw_ls
+        big_human = next(
+            line for line in run("ls", "jasmin/bucket/").splitlines()
+            if line.endswith("huge.nc")
+        )
+        big_raw = next(
+            line for line in run("ls", "--raw-bytes", "jasmin/bucket/").splitlines()
+            if line.endswith("huge.nc")
+        )
+        assert "573.0M" in big_human
+        assert "600782654" in big_raw
+        json_ls = run("--json", "ls", "jasmin/bucket/folder/*")
+        assert cli.run_s5cmd(["--json", "ls", "s3://bucket/folder/*"], endpoint) == 0
+        native_json = capfd.readouterr()
+        assert native_json.err == ""
+        assert json_ls == native_json.out
+        fullpath_ls = run("ls", "--show-fullpath", "jasmin/bucket/folder/*")
+        assert cli.run_s5cmd(
+            ["ls", "--show-fullpath", "s3://bucket/folder/*"], endpoint
+        ) == 0
+        native_fullpath = capfd.readouterr()
+        assert native_fullpath.err == ""
+        assert fullpath_ls == native_fullpath.out
         assert "0 bytes in 1 objects" in run("du", "--raw-bytes", "jasmin/bucket/empty")
         recursive = run("ls", "jasmin/bucket/folder/*")
         assert "sub/b" in recursive

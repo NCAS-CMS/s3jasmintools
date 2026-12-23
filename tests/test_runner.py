@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from s3jasmintools import cli
 from s3jasmintools.config import Endpoint
 from s3jasmintools.runner import RunnerError, build_environment, run_s5cmd
 
@@ -140,6 +141,75 @@ def test_du_output_preserves_status_and_other_output(
     assert output.err == b"operation failed\n"
 
 
+@pytest.mark.parametrize(
+    ("tty", "no_color", "arguments", "native", "expected"),
+    [
+        (True, None, ["du", "s3://data/folder/*"],
+         b"3.5K bytes in 2 objects: s3://data/folder/*\n",
+         b"3.5 Kbytes in 2 objects: \x1b[36mncsim\x1b[0m/"
+         b"\x1b[35mdata\x1b[0m/folder\n"),
+        (False, None, ["du", "s3://data/folder/*"],
+         b"3.5K bytes in 2 objects: s3://data/folder/*\n",
+         b"3.5 Kbytes in 2 objects: ncsim/data/folder\n"),
+        (True, "1", ["du", "s3://data/folder/*"],
+         b"3.5K bytes in 2 objects: s3://data/folder/*\n",
+         b"3.5 Kbytes in 2 objects: ncsim/data/folder\n"),
+        (True, None, ["--json", "du", "s3://data/folder/*"],
+         b'{"source":"s3://data/folder/*","size":3584}\n',
+         b'{"source":"s3://data/folder/*","size":3584}\n'),
+    ],
+)
+def test_du_colours_only_interactive_text(
+    tmp_path, monkeypatch, capfdbinary, tty, no_color, arguments, native, expected
+):
+    """
+    Use distinct colours only for interactive, non-JSON output.
+    """
+
+    executable = tmp_path / "s5cmd"
+    executable.write_text(
+        "#!/usr/bin/env python3\nimport sys\n"
+        f"sys.stdout.buffer.write({native!r})\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o755)
+    monkeypatch.setattr("s3jasmintools.runner.shutil.which", Mock(return_value=str(executable)))
+    monkeypatch.setattr("sys.stdout.isatty", Mock(return_value=tty))
+    if no_color is None:
+        monkeypatch.delenv("NO_COLOR", raising=False)
+    else:
+        monkeypatch.setenv("NO_COLOR", no_color)
+    endpoint = Endpoint("ncsim", "https://objects", "access", "secret")
+
+    assert run_s5cmd(arguments, endpoint, du_target="ncsim/data/folder") == 0
+    assert capfdbinary.readouterr().out == expected
+
+
+def test_bucket_listing_colours_bucket_names_on_a_terminal(
+    tmp_path, monkeypatch, capfdbinary
+):
+    """
+    Bucket listings distinguish bucket names without colouring the separator.
+    """
+
+    executable = tmp_path / "s5cmd"
+    executable.write_text(
+        "#!/usr/bin/env python3\n"
+        "print('2026/12/12 08:51:54  s3://data')\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o755)
+    monkeypatch.setattr("s3jasmintools.runner.shutil.which", Mock(return_value=str(executable)))
+    monkeypatch.setattr("sys.stdout.isatty", Mock(return_value=True))
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    endpoint = Endpoint("ncsim", "https://objects", "access", "secret")
+
+    assert run_s5cmd(["ls"], endpoint, bucket_listing=True) == 0
+    assert capfdbinary.readouterr().out == (
+        b" " * 34 + b"BKT  \x1b[35mdata\x1b[0m/\n"
+    )
+
+
 def test_bucket_listing_with_s5cmd_and_local_s3(monkeypatch, capfdbinary):
     """
     Verify real s5cmd bucket output against a local S3 response.
@@ -190,14 +260,19 @@ def test_bucket_listing_with_s5cmd_and_local_s3(monkeypatch, capfdbinary):
         endpoint = Endpoint(
             "jasmin", f"http://127.0.0.1:{server.server_port}", "access", "secret"
         )
+        monkeypatch.setattr(cli, "read_config", Mock(return_value={"jasmin": endpoint}))
         result = run_s5cmd(["ls"], endpoint, bucket_listing=True)
+        output = capfdbinary.readouterr()
+        assert result == 0
+        assert output.out == b" " * 34 + b"BKT  dyamond-5k/\n" + b" " * 34 + b"BKT  stac/\n"
+        assert output.err == b""
+        assert cli.main(["ls", "jasmin/"]) == 0
     finally:
         server.shutdown()
         server.server_close()
         thread.join()
 
     output = capfdbinary.readouterr()
-    assert result == 0
     assert output.out == b" " * 34 + b"BKT  dyamond-5k/\n" + b" " * 34 + b"BKT  stac/\n"
     assert output.err == b""
 

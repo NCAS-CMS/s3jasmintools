@@ -30,6 +30,10 @@ s3j rm jasmin/mybucket/old.nc
 Each invocation must use exactly one alias.
 Use `--config FILE` or `S3J_CONFIG` to select a different MinIO configuration.
 
+On terminals, s3j-managed text shows aliases in cyan and buckets in magenta.
+Set `NO_COLOR` to a nonempty value to disable colours.
+Redirected output, JSON and native s5cmd output remain uncoloured by s3j.
+
 Use `s3j --help` for wrapper help.
 Help for s5cmd commands other than `du` is passed to s5cmd, for example
 `s3j cp --help`.
@@ -39,6 +43,7 @@ a trailing slash or wildcard:
 
 ```bash
 s3j ls jasmin/mybucket/folder
+s3j ls --raw-bytes jasmin/mybucket/folder
 s3j ls -r jasmin/mybucket/folder
 s3j du jasmin/mybucket
 s3j du --raw-bytes jasmin/mybucket
@@ -48,8 +53,9 @@ s3j du jasmin/mybucket/folder
 Folder detection makes a bounded S3 list request and requires list permission.
 If a prefix has contents, it takes precedence over an object of the same name.
 Without contents, an object remains an object, even when it is empty.
+Both `ls` and `du` display human-readable sizes by default.
+Use `--raw-bytes` with either command for exact sizes in bytes.
 The `du` calculation lists objects but does not download them.
-It displays human-readable sizes by default; use `--raw-bytes` for exact bytes.
 Text output shows the original alias target; JSON retains s5cmd's format.
 The former `du --humanize` and `du -H` options are no longer accepted.
 Use `ls -r` or `ls --recursive` to list all objects beneath a bucket or

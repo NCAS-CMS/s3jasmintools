@@ -98,7 +98,9 @@ def test_endpoint_listing_runs_s5cmd_with_endpoint_credentials(aliases, monkeypa
     monkeypatch.setattr(cli, "run_s5cmd", run)
 
     assert cli.main(["ls", "jasmin/"]) == 0
-    run.assert_called_once_with(["ls"], aliases["jasmin"], bucket_listing=True)
+    run.assert_called_once_with(
+        ["ls", "--humanize"], aliases["jasmin"], bucket_listing=True
+    )
 
 
 def test_local_path_is_preserved(aliases):

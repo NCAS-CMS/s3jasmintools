@@ -192,6 +192,21 @@ def test_bucket_creation_reports_denied_capability(tmp_path, monkeypatch, capsys
     assert "Access denied" in capsys.readouterr().err
 
 
+def test_bucket_creation_colours_alias_and_bucket(tmp_path, monkeypatch, capsys):
+    """
+    Successful bucket creation highlights its alias and bucket on a terminal.
+    """
+
+    monkeypatch.setattr("s3jasmintools.access_cli.create_s3_client", Mock())
+    monkeypatch.setattr("s3jasmintools.access_cli.create_bucket", Mock())
+    monkeypatch.setattr("sys.stdout.isatty", Mock(return_value=True))
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert run_access_command(["bucket", "create", "one/data"], write_config(tmp_path)) == 0
+    assert capsys.readouterr().out == (
+        "Bucket created: \x1b[36mone\x1b[0m/\x1b[35mdata\x1b[0m\n"
+    )
+
+
 def test_bucket_policy_commands_reject_object_prefix(tmp_path, capsys):
     """
     Access-management targets cannot silently change to object-prefix scope.

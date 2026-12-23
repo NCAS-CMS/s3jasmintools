@@ -18,6 +18,7 @@ from .access import (
     set_bucket_policy,
 )
 from .config import ConfigError, Endpoint, get_endpoint, read_config
+from .display import format_target
 
 
 def build_access_parser() -> argparse.ArgumentParser:
@@ -207,7 +208,7 @@ def run_access_command(arguments: list[str], config_file: str | None) -> int:
         if parsed.namespace == "bucket":
             client = create_s3_client(endpoint)
             create_bucket(client, bucket)
-            print(f"Bucket created: {parsed.target}")
+            print(f"Bucket created: {format_target(parsed.target, sys.stdout)}")
         elif parsed.namespace == "policy":
             if parsed.policy_command == "get":
                 client = create_s3_client(endpoint)

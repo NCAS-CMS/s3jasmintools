@@ -59,6 +59,19 @@ def test_create_empty_folder_marker(setup_client, target, capsys):
     assert "created" in capsys.readouterr().out.lower()
 
 
+def test_create_folder_colours_only_alias_and_bucket(setup_client, monkeypatch, capsys):
+    """
+    Interactive success messages distinguish the alias and bucket.
+    """
+
+    monkeypatch.setattr("sys.stdout.isatty", Mock(return_value=True))
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert cli.main(["mkdir", "jasmin/bucket/a/b"]) == 0
+    assert capsys.readouterr().out == (
+        "Folder created: \x1b[36mjasmin\x1b[0m/\x1b[35mbucket\x1b[0m/a/b\n"
+    )
+
+
 @pytest.mark.parametrize("key", ["folder/", "folder/file"])
 def test_existing_folder_is_rejected(setup_client, key, capsys):
     """

@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
 
             return run_rmdir_command(["--force", *s5cmd_arguments[2:]], config_file)
 
-        from .listing import du_help, extract_recursive, prepare_du_options, prepare_listing
+        from .listing import du_help, extract_recursive, prepare_listing, prepare_size_options
 
         s5cmd_arguments, recursive = extract_recursive(s5cmd_arguments)
         if any(argument in ("--help", "-h") for argument in s5cmd_arguments):
@@ -137,7 +137,11 @@ def main(argv: list[str] | None = None) -> int:
                     return 0
                 if command is not None and command[0] == "ls":
                     print(
-                        "s3j ls option: -r, --recursive  list folder contents recursively\n",
+                        "s3j ls options:\n"
+                        "  -r, --recursive  list folder contents recursively\n"
+                        "  --raw-bytes      show exact sizes in bytes\n"
+                        "Sizes are human-readable by default in s3j; "
+                        "the help below shows s5cmd's defaults.\n",
                         flush=True,
                     )
                 return run_s5cmd_help(s5cmd_arguments)
@@ -145,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"s3j: error: {error}", file=sys.stderr)
                 return 2
 
-        s5cmd_arguments = prepare_du_options(s5cmd_arguments)
+        s5cmd_arguments = prepare_size_options(s5cmd_arguments)
         target = listing_target(s5cmd_arguments)
         aliases = read_config(config_file)
         resolution = resolve_paths(s5cmd_arguments, aliases)

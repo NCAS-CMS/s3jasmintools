@@ -12,6 +12,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from .access import create_s3_client
 from .config import ConfigError, read_config
+from .display import format_bucket, format_target
 from .paths import parse_directory_target
 
 
@@ -39,8 +40,13 @@ def _ensure_unversioned(client: Any, bucket: str) -> None:
 
     status = client.get_bucket_versioning(Bucket=bucket).get("Status")
     if status is not None:
+        quoted_bucket = repr(bucket)
+        bucket_label = (
+            quoted_bucket[0] + format_bucket(quoted_bucket[1:-1], sys.stderr)
+            + quoted_bucket[-1]
+        )
         raise RemovalError(
-            f"Cannot remove from bucket {bucket!r}: versioning status is {status!r}"
+            f"Cannot remove from bucket {bucket_label}: versioning status is {status!r}"
         )
 
 
@@ -172,7 +178,7 @@ def _remove_empty(client: Any, bucket: str, prefix: str, target: str) -> None:
             ) from error
     else:
         client.delete_bucket(Bucket=bucket)
-    print(f"Removed: {target}")
+    print(f"Removed: {format_target(target, sys.stdout)}")
 
 
 def _remove_forced(client: Any, bucket: str, prefix: str, target: str) -> None:
@@ -185,7 +191,10 @@ def _remove_forced(client: Any, bucket: str, prefix: str, target: str) -> None:
         raise RemovalError(f"Not an existing folder: {target}")
     count = len(objects)
     total = sum(item.size for item in objects.values())
-    print(f"Would delete {count} objects ({total} bytes) from {target}.")
+    print(
+        f"Would delete {count} objects ({total} bytes) from "
+        f"{format_target(target, sys.stdout)}."
+    )
     if not _confirm():
         print("No changes applied.")
         return
@@ -217,7 +226,7 @@ def _remove_forced(client: Any, bucket: str, prefix: str, target: str) -> None:
             f"Interrupted after deleting {deleted} objects (confirmed); "
             "an interrupted request may have completed"
         ) from error
-    print(f"Removed: {target}")
+    print(f"Removed: {format_target(target, sys.stdout)}")
 
 
 def run_rmdir_command(arguments: list[str], config_file: str | None) -> int:
@@ -244,6 +253,11 @@ def run_rmdir_command(arguments: list[str], config_file: str | None) -> int:
         else:
             _remove_empty(client, bucket, prefix, parsed.target)
     except (ConfigError, RemovalError, ClientError, BotoCoreError, OSError) as error:
-        print(f"s3j: error: {error}", file=sys.stderr)
+        message = str(error)
+        if parsed.target and message.endswith(f": {parsed.target}"):
+            message = (
+                message[:-len(parsed.target)] + format_target(parsed.target, sys.stderr)
+            )
+        print(f"s3j: error: {message}", file=sys.stderr)
         return 2
     return 0

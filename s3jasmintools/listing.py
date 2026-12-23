@@ -13,18 +13,20 @@ from .config import ConfigError, Endpoint
 from .paths import listing_command, listing_target
 
 
-def prepare_du_options(arguments: list[str]) -> list[str]:
+def prepare_size_options(arguments: list[str]) -> list[str]:
     """
-    Translate wrapper-owned du size formatting to s5cmd options.
+    Translate wrapper-owned ls and du size formatting to s5cmd options.
     """
 
     found = listing_command(arguments)
-    if found is None or found[0] != "du":
+    if found is None:
         return arguments
 
-    command_index = found[1]
+    command, command_index = found
     result = arguments[:command_index + 1]
-    raw_bytes = False
+    humanize = True
+    explicit_humanize = False
+    fullpath = False
     index = command_index + 1
     while index < len(arguments):
         argument = arguments[index]
@@ -33,22 +35,34 @@ def prepare_du_options(arguments: list[str]) -> list[str]:
             break
         option, equals, value = argument.partition("=")
         if option in {"--humanize", "-H"}:
-            raise ConfigError(
-                f"{option} has been replaced: sizes are human-readable by default; "
-                "use --raw-bytes for raw bytes"
-            )
-        if option == "--raw-bytes":
+            if command == "du":
+                raise ConfigError(
+                    f"{option} has been replaced: sizes are human-readable by default; "
+                    "use --raw-bytes for raw bytes"
+                )
+            if equals and value.lower() not in {"true", "false", "t", "f", "1", "0"}:
+                raise ConfigError(f"Invalid value for {option}: {value!r}")
+            humanize = not equals or value.lower() in {"true", "t", "1"}
+            explicit_humanize = True
+        elif option == "--raw-bytes":
             if equals and value.lower() not in {"true", "false", "t", "f", "1", "0"}:
                 raise ConfigError(f"Invalid value for --raw-bytes: {value!r}")
-            raw_bytes = not equals or value.lower() in {"true", "t", "1"}
+            humanize = equals and value.lower() in {"false", "f", "0"}
         else:
             result.append(argument)
-            if option in {"--exclude", "--version-id"} and not equals:
+            if command == "ls" and option == "--show-fullpath":
+                fullpath = not equals or value.lower() not in {"false", "f", "0"}
+            if (
+                option == "--exclude" or (command == "du" and option == "--version-id")
+            ) and not equals:
                 index += 1
                 if index < len(arguments):
                     result.append(arguments[index])
         index += 1
-    if not raw_bytes:
+    native_ls_output = command == "ls" and (
+        fullpath or _enabled(_global_options(arguments, command), "--json")
+    )
+    if humanize and (not native_ls_output or explicit_humanize):
         result.insert(command_index + 1, "--humanize")
     return result
 

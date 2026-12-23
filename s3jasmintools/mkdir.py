@@ -10,6 +10,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from .access import create_s3_client
 from .config import ConfigError, read_config
+from .display import format_target
 from .paths import parse_directory_target
 
 
@@ -93,5 +94,5 @@ def run_mkdir_command(arguments: list[str], config_file: str | None) -> int:
     except (ConfigError, DirectoryError, BotoCoreError, OSError) as error:
         print(f"s3j: error: {error}", file=sys.stderr)
         return 2
-    print(f"Folder created: {parsed.target}")
+    print(f"Folder created: {format_target(parsed.target, sys.stdout)}")
     return 0

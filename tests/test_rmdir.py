@@ -167,6 +167,55 @@ def test_nonempty_bucket_is_not_deleted(setup_store, capsys):
     assert store.objects and not store.bucket_deleted
 
 
+def test_rmdir_colours_preview_and_success(setup_store, monkeypatch, capsys):
+    """
+    Highlight the alias and bucket in deletion previews and confirmations.
+    """
+
+    store = FakeStore()
+    setup_store(store)
+    monkeypatch.setattr("builtins.input", Mock(return_value="y"))
+    monkeypatch.setattr("sys.stdout.isatty", Mock(return_value=True))
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert cli.main(["--force", "rmdir", "jasmin/bucket"]) == 0
+    target = "\x1b[36mjasmin\x1b[0m/\x1b[35mbucket\x1b[0m"
+    assert capsys.readouterr().out == (
+        f"Would delete 0 objects (0 bytes) from {target}.\nRemoved: {target}\n"
+    )
+
+
+def test_rmdir_error_uses_stderr_terminal_state(setup_store, monkeypatch, capsys):
+    """
+    Target names in errors use stderr's terminal state rather than stdout's.
+    """
+
+    store = FakeStore({"file": object_info(5)})
+    setup_store(store)
+    monkeypatch.setattr("sys.stdout.isatty", Mock(return_value=False))
+    monkeypatch.setattr("sys.stderr.isatty", Mock(return_value=True))
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert cli.main(["rmdir", "jasmin/bucket"]) == 2
+    assert capsys.readouterr().err == (
+        "s3j: error: Bucket is not empty: "
+        "\x1b[36mjasmin\x1b[0m/\x1b[35mbucket\x1b[0m\n"
+    )
+
+
+def test_versioning_error_colours_the_displayed_bucket(setup_store, monkeypatch, capsys):
+    """
+    A bucket shown without an alias is still highlighted in terminal errors.
+    """
+
+    setup_store(FakeStore(status="Enabled"))
+    monkeypatch.setattr("sys.stderr.isatty", Mock(return_value=True))
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert cli.main(["rmdir", "jasmin/bucket"]) == 2
+    assert capsys.readouterr().err == (
+        "s3j: error: Cannot remove from bucket "
+        "'\x1b[35mbucket\x1b[0m': versioning status is 'Enabled'\n"
+    )
+
+
 def test_empty_folder_marker_is_removed_but_neighbours_are_preserved(setup_store):
     """
     Only the zero-byte slash marker identifies and removes an empty folder.

@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from .config import Endpoint
+from .display import format_bucket, format_target
 from .paths import listing_target
 
 
@@ -105,8 +106,12 @@ def run_s5cmd(
                 for line in process.stdout:
                     match = _BUCKET_LINE.fullmatch(line)
                     if match is not None:
+                        bucket = format_bucket(
+                            match[1].decode("utf-8", errors="surrogateescape"),
+                            sys.stdout,
+                        ).encode("utf-8", errors="surrogateescape")
                         line = (
-                            b" " * 34 + b"BKT  " + match[1] + b"/" + (match[2] or b"")
+                            b" " * 34 + b"BKT  " + bucket + b"/" + (match[2] or b"")
                         )
                     sys.stdout.buffer.write(line)
                     sys.stdout.buffer.flush()
@@ -128,7 +133,11 @@ def run_s5cmd(
                     check=False,
                 )
                 sys.stdout.buffer.write(
-                    _format_du_output(completed.stdout, arguments[target[1]], du_target)
+                    _format_du_output(
+                        completed.stdout,
+                        arguments[target[1]],
+                        format_target(du_target, sys.stdout),
+                    )
                 )
                 sys.stdout.buffer.flush()
                 return completed.returncode
