@@ -98,6 +98,48 @@ def test_bucket_listing_formats_lines_and_preserves_errors(
     assert output.err == b"listing failed\n"
 
 
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (["du", "--exclude", "--json", "s3://nc-data/*"],
+         b"744.4 Gbytes in 526 objects: ncsim/nc-data\nother output\n"),
+        (["--json=false", "du", "s3://nc-data/*"],
+         b"744.4 Gbytes in 526 objects: ncsim/nc-data\nother output\n"),
+        (["--profile", "du", "--json", "du", "s3://nc-data/*"],
+         b"744.4G bytes in 526 objects: s3://nc-data/*\nother output\n"),
+    ],
+)
+def test_du_output_preserves_status_and_other_output(
+    tmp_path, monkeypatch, capfdbinary, arguments, expected
+):
+    """
+    Format only text summaries while retaining errors, status and JSON output.
+    """
+
+    executable = tmp_path / "s5cmd"
+    executable.write_text(
+        "#!/usr/bin/env python3\n"
+        "import sys\n"
+        "print('744.4G bytes in 526 objects: s3://nc-data/*')\n"
+        "print('other output')\n"
+        "print('operation failed', file=sys.stderr)\n"
+        "sys.exit(7)\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o755)
+    monkeypatch.setattr(
+        "s3jasmintools.runner.shutil.which", Mock(return_value=str(executable))
+    )
+    endpoint = Endpoint("ncsim", "https://objects", "access", "secret")
+
+    result = run_s5cmd(arguments, endpoint, du_target="ncsim/nc-data")
+
+    output = capfdbinary.readouterr()
+    assert result == 7
+    assert output.out == expected
+    assert output.err == b"operation failed\n"
+
+
 def test_bucket_listing_with_s5cmd_and_local_s3(monkeypatch, capfdbinary):
     """
     Verify real s5cmd bucket output against a local S3 response.

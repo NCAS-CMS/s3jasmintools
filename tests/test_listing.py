@@ -241,6 +241,67 @@ def test_recursive_help_is_visible(monkeypatch, capsys):
     native_help.assert_called_once_with(["ls", "--help"])
 
 
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (["du", "jasmin/bucket"], ["du", "--humanize", "s3://bucket/*"]),
+        (["du", "--raw-bytes", "jasmin/bucket"], ["du", "s3://bucket/*"]),
+        (["du", "jasmin/bucket", "--raw-bytes"], ["du", "s3://bucket/*"]),
+        (["du", "--raw-bytes", "--raw-bytes=false", "jasmin/bucket"],
+         ["du", "--humanize", "s3://bucket/*"]),
+        (["-r", "3", "du", "--group", "--raw-bytes", "jasmin/bucket"],
+         ["-r", "3", "du", "--group", "s3://bucket/*"]),
+        (["--json", "du", "--raw-bytes=false", "jasmin/bucket/*"],
+         ["--json", "du", "--humanize", "s3://bucket/*"]),
+        (["--profile", "du", "--json", "du", "jasmin/bucket/*"],
+         ["--profile", "du", "--json", "du", "--humanize", "s3://bucket/*"]),
+        (["du", "--exclude", "--raw-bytes", "jasmin/bucket"],
+         ["du", "--humanize", "--exclude", "--raw-bytes", "s3://bucket/*"]),
+        (["du", "--exclude", "--json", "jasmin/bucket"],
+         ["du", "--humanize", "--exclude", "--json", "s3://bucket/*"]),
+        (["du", "--version-id", "--raw-bytes", "jasmin/bucket/file"],
+         ["du", "--humanize", "--version-id", "--raw-bytes", "s3://bucket/file"]),
+        (["du", "--", "jasmin/bucket/*"],
+         ["du", "--humanize", "--", "s3://bucket/*"]),
+    ],
+)
+def test_du_output_options(endpoint, monkeypatch, arguments, expected):
+    """
+    Translate du formatting options without consuming unrelated arguments.
+    """
+
+    monkeypatch.setattr(cli, "read_config", Mock(return_value={"jasmin": endpoint}))
+    runner = Mock(return_value=0)
+    monkeypatch.setattr(cli, "run_s5cmd", runner)
+    assert cli.main(arguments) == 0
+    target = next(argument for argument in arguments if argument.startswith("jasmin/"))
+    runner.assert_called_once_with(
+        expected, endpoint, bucket_listing=False, du_target=target
+    )
+
+
+@pytest.mark.parametrize("option", ["--humanize", "-H", "--raw-bytes=maybe"])
+def test_du_rejects_replaced_or_invalid_options(option, capsys):
+    """
+    Reject replaced flags and malformed raw-bytes boolean values.
+    """
+
+    assert cli.main(["du", option, "jasmin/bucket"]) == 2
+    assert "--raw-bytes" in capsys.readouterr().err
+
+
+def test_du_help_describes_wrapper_options(capsys):
+    """
+    Show the wrapper's actual du options without requiring configuration.
+    """
+
+    assert cli.main(["du", "--help"]) == 0
+    output = capsys.readouterr().out
+    assert "--raw-bytes" in output
+    assert "--humanize" not in output
+    assert "human-readable" in output
+
+
 def test_folder_probe_error_is_reported(endpoint, monkeypatch, capsys):
     """
     A failed folder lookup must not silently produce a misleading result.
@@ -287,7 +348,7 @@ def test_real_s5cmd_against_local_s3(monkeypatch, capfd):
             limit = int(query.get("max-keys", ["1000"])[0])
             objects = {
                 "empty": 0, "folder": 9, "folder/": 0,
-                "folder/a": 12, "folder/sub/b": 34,
+                "folder/a": 1536, "folder/sub/b": 2048, "sp ace:é": 42,
             }
             entries = []
             prefixes = set()
@@ -298,11 +359,12 @@ def test_real_s5cmd_against_local_s3(monkeypatch, capfd):
                 if delimiter and delimiter in remainder:
                     prefixes.add(prefix + remainder.split(delimiter, 1)[0] + delimiter)
                 else:
+                    storage_class = "GLACIER" if key == "folder/sub/b" else "STANDARD"
                     entries.append(
                         "<Contents>"
                         f"<Key>{escape(key)}</Key><Size>{size}</Size>"
                         "<LastModified>2026-01-01T00:00:00.000Z</LastModified>"
-                        "<ETag>\"test\"</ETag><StorageClass>STANDARD</StorageClass>"
+                        f'<ETag>"test"</ETag><StorageClass>{storage_class}</StorageClass>'
                         "</Contents>"
                     )
             entries.extend(
@@ -352,13 +414,32 @@ def test_real_s5cmd_against_local_s3(monkeypatch, capfd):
             assert captured.err == ""
             return captured.out
 
-        assert run("du", "jasmin/bucket") == run("du", "jasmin/bucket/*")
-        folder_usage = run("du", "jasmin/bucket/folder/*")
-        assert "46 bytes in 2 objects" in folder_usage
-        assert run("du", "jasmin/bucket/folder") == folder_usage
-        assert run("du", "jasmin/bucket/folder/") == folder_usage
+        assert run("du", "jasmin/bucket").endswith(": jasmin/bucket\n")
+        assert run("du", "jasmin/bucket/*").endswith(": jasmin/bucket/*\n")
+        folder_usage = run("du", "--raw-bytes", "jasmin/bucket/folder/*")
+        assert folder_usage == "3584 bytes in 2 objects: jasmin/bucket/folder/*\n"
+        assert run("du", "--raw-bytes", "jasmin/bucket/folder") == (
+            "3584 bytes in 2 objects: jasmin/bucket/folder\n"
+        )
+        assert run("du", "--raw-bytes", "jasmin/bucket/folder/") == (
+            "3584 bytes in 2 objects: jasmin/bucket/folder/\n"
+        )
+        human_usage = run("du", "jasmin/bucket/folder/*")
+        assert human_usage == "3.5 Kbytes in 2 objects: jasmin/bucket/folder/*\n"
+        assert sorted(run("du", "--raw-bytes", "--group", "jasmin/bucket/folder").splitlines()) == [
+            "1536 bytes in 1 objects: jasmin/bucket/folder [STANDARD]",
+            "2048 bytes in 1 objects: jasmin/bucket/folder [GLACIER]",
+        ]
+        assert run("du", "--raw-bytes", "jasmin/bucket/sp ace:é") == (
+            "42 bytes in 1 objects: jasmin/bucket/sp ace:é\n"
+        )
+        json_usage = run("--json", "du", "jasmin/bucket/folder/*")
+        assert cli.run_s5cmd(["--json", "du", "--humanize", "s3://bucket/folder/*"], endpoint) == 0
+        native_output = capfd.readouterr()
+        assert native_output.err == ""
+        assert json_usage == native_output.out
         assert run("ls", "jasmin/bucket/folder") == run("ls", "jasmin/bucket/folder/")
-        assert "0 bytes in 1 objects" in run("du", "jasmin/bucket/empty")
+        assert "0 bytes in 1 objects" in run("du", "--raw-bytes", "jasmin/bucket/empty")
         recursive = run("ls", "jasmin/bucket/folder/*")
         assert "sub/b" in recursive
         assert run("ls", "-r", "jasmin/bucket/folder") == recursive

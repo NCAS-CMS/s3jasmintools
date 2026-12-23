@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from .config import Endpoint
+from .paths import listing_target
 
 
 class RunnerError(Exception):
@@ -33,11 +34,38 @@ def build_environment(endpoint: Endpoint) -> dict[str, str]:
     return environment
 
 
+def _format_du_output(output: bytes, source: str, target: str) -> bytes:
+    """
+    Show the original alias target and separate the human-readable size unit.
+    """
+
+    pattern = re.compile(
+        rb"(?m)^(?P<size>\d+(?:\.\d+)?)(?P<unit>[KMGTPE]?) bytes in "
+        rb"(?P<count>\d+) objects: "
+        + re.escape(source.encode("utf-8"))
+        + rb"(?P<group> \[[^\]\r\n]+\])?(?P<end>\r?\n|$)"
+    )
+
+    def replace(match: re.Match[bytes]) -> bytes:
+        """
+        Format one native s5cmd usage summary.
+        """
+
+        return (
+            match.group("size") + b" " + match.group("unit") + b"bytes in "
+            + match.group("count") + b" objects: " + target.encode("utf-8")
+            + (match.group("group") or b"") + match.group("end")
+        )
+
+    return pattern.sub(replace, output)
+
+
 def run_s5cmd(
     arguments: list[str],
     endpoint: Endpoint,
     *,
     bucket_listing: bool = False,
+    du_target: str | None = None,
 ) -> int:
     """
     Execute s5cmd and return or forward its exit status.
@@ -83,6 +111,27 @@ def run_s5cmd(
                     sys.stdout.buffer.write(line)
                     sys.stdout.buffer.flush()
                 return process.wait()
+
+        if du_target is not None:
+            from .listing import _enabled, _global_options
+
+            target = listing_target(arguments)
+            if (
+                target is not None
+                and target[0] == "du"
+                and not _enabled(_global_options(arguments, "du"), "--json")
+            ):
+                completed = subprocess.run(
+                    command,
+                    env=build_environment(endpoint),
+                    stdout=subprocess.PIPE,
+                    check=False,
+                )
+                sys.stdout.buffer.write(
+                    _format_du_output(completed.stdout, arguments[target[1]], du_target)
+                )
+                sys.stdout.buffer.flush()
+                return completed.returncode
 
         completed = subprocess.run(
             command,

@@ -13,6 +13,66 @@ from .config import ConfigError, Endpoint
 from .paths import listing_command, listing_target
 
 
+def prepare_du_options(arguments: list[str]) -> list[str]:
+    """
+    Translate wrapper-owned du size formatting to s5cmd options.
+    """
+
+    found = listing_command(arguments)
+    if found is None or found[0] != "du":
+        return arguments
+
+    command_index = found[1]
+    result = arguments[:command_index + 1]
+    raw_bytes = False
+    index = command_index + 1
+    while index < len(arguments):
+        argument = arguments[index]
+        if argument == "--":
+            result.extend(arguments[index:])
+            break
+        option, equals, value = argument.partition("=")
+        if option in {"--humanize", "-H"}:
+            raise ConfigError(
+                f"{option} has been replaced: sizes are human-readable by default; "
+                "use --raw-bytes for raw bytes"
+            )
+        if option == "--raw-bytes":
+            if equals and value.lower() not in {"true", "false", "t", "f", "1", "0"}:
+                raise ConfigError(f"Invalid value for --raw-bytes: {value!r}")
+            raw_bytes = not equals or value.lower() in {"true", "t", "1"}
+        else:
+            result.append(argument)
+            if option in {"--exclude", "--version-id"} and not equals:
+                index += 1
+                if index < len(arguments):
+                    result.append(arguments[index])
+        index += 1
+    if not raw_bytes:
+        result.insert(command_index + 1, "--humanize")
+    return result
+
+
+def du_help() -> str:
+    """
+    Describe the wrapper's du options and output.
+    """
+
+    return """usage: s3j du [options] ENDPOINT/BUCKET[/KEY]
+
+Show object count and total size for the supplied alias target.
+Sizes are human-readable by default.
+
+Options:
+  --raw-bytes         Show total size in bytes
+  --group, -g         Group sizes by storage class
+  --exclude PATTERN   Exclude objects matching a pattern (may be repeated)
+  --all-versions      Include all object versions
+  --version-id ID     Use a specific object version
+  --help, -h          Show this help
+"""
+
+
 def extract_recursive(arguments: list[str]) -> tuple[list[str], bool]:
     """
     Remove wrapper-owned recursive flags from ls command options.
@@ -54,8 +114,11 @@ def _global_options(arguments: list[str], command: str) -> dict[str, str]:
         "--profile", "--request-payer", "--retry-count", "-r",
     }
     options: dict[str, str] = {}
+    found = listing_command(arguments)
+    if found is None or found[0] != command:
+        return options
     index = 0
-    while index < len(arguments) and arguments[index] != command:
+    while index < found[1]:
         option, equals, value = arguments[index].partition("=")
         if option in values and not equals:
             index += 1

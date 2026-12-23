@@ -6,7 +6,7 @@ import os
 import sys
 
 from .config import ConfigError, get_endpoint, read_config
-from .paths import PathError, listing_command, resolve_paths
+from .paths import PathError, listing_command, listing_target, resolve_paths
 from .more import MoreError
 from .runner import RunnerError, run_s5cmd
 
@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
 
             return run_rmdir_command(["--force", *s5cmd_arguments[2:]], config_file)
 
-        from .listing import extract_recursive, prepare_listing
+        from .listing import du_help, extract_recursive, prepare_du_options, prepare_listing
 
         s5cmd_arguments, recursive = extract_recursive(s5cmd_arguments)
         if any(argument in ("--help", "-h") for argument in s5cmd_arguments):
@@ -132,6 +132,9 @@ def main(argv: list[str] | None = None) -> int:
 
             try:
                 command = listing_command(s5cmd_arguments)
+                if command is not None and command[0] == "du":
+                    print(du_help(), end="")
+                    return 0
                 if command is not None and command[0] == "ls":
                     print(
                         "s3j ls option: -r, --recursive  list folder contents recursively\n",
@@ -142,12 +145,23 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"s3j: error: {error}", file=sys.stderr)
                 return 2
 
+        s5cmd_arguments = prepare_du_options(s5cmd_arguments)
+        target = listing_target(s5cmd_arguments)
         aliases = read_config(config_file)
         resolution = resolve_paths(s5cmd_arguments, aliases)
         endpoint = get_endpoint(aliases, resolution.endpoint.name)
         if recursive and resolution.bucket_listing:
             raise ConfigError("Recursive listing requires a bucket or folder target")
         arguments = prepare_listing(resolution.arguments, endpoint, recursive=recursive)
+        if target is not None and target[0] == "du":
+            du_target = s5cmd_arguments[target[1]]
+            if du_target.startswith(endpoint.name + "/"):
+                return run_s5cmd(
+                    arguments,
+                    endpoint,
+                    bucket_listing=resolution.bucket_listing,
+                    du_target=du_target,
+                )
         return run_s5cmd(
             arguments,
             endpoint,

@@ -20,7 +20,8 @@ Bucket listings use ``BKT  name/`` in the same column as directory entries.
 The native s5cmd output is retained with ``--json`` or ``--show-fullpath``.
 
 Each invocation must use exactly one endpoint alias.
-Command help is passed through to s5cmd:
+Command help is passed through to s5cmd, except for wrapper-owned commands
+and ``du``:
 
 .. code-block:: console
 
@@ -36,8 +37,15 @@ Listing folders and disk usage
 .. code-block:: console
 
    s3j ls jasmin/mybucket/folder
-   s3j du --humanize jasmin/mybucket
+   s3j du jasmin/mybucket
+   s3j du --raw-bytes jasmin/mybucket
    s3j du jasmin/mybucket/folder
+
+``du`` displays human-readable sizes by default.
+Use ``--raw-bytes`` for the exact size in bytes.
+Text output identifies the original alias target, including any wildcard.
+JSON output retains the native s5cmd format and its ``s3://`` source.
+The former ``du --humanize`` and ``du -H`` options are no longer accepted.
 
 Use ``-r`` or ``--recursive`` after ``ls`` to list objects at every depth
 within a bucket or folder:
@@ -65,7 +73,7 @@ Failures are reported rather than silently treating the target as an object.
 ``du`` then lists the objects to calculate their combined size and count;
 it does not download their contents.
 Explicit wildcard paths and version-specific object requests retain their
-native s5cmd behavior.
+native s5cmd selection behavior.
 Dry runs do not check for folders; use a trailing slash with ``ls`` or an
 explicit wildcard with ``du`` to preview a folder operation.
 

@@ -31,7 +31,7 @@ Each invocation must use exactly one alias.
 Use `--config FILE` or `S3J_CONFIG` to select a different MinIO configuration.
 
 Use `s3j --help` for wrapper help.
-Help for s5cmd commands is passed directly to s5cmd, for example
+Help for s5cmd commands other than `du` is passed to s5cmd, for example
 `s3j cp --help`.
 
 List folder contents or total the objects in a bucket or folder without adding
@@ -40,7 +40,8 @@ a trailing slash or wildcard:
 ```bash
 s3j ls jasmin/mybucket/folder
 s3j ls -r jasmin/mybucket/folder
-s3j du --humanize jasmin/mybucket
+s3j du jasmin/mybucket
+s3j du --raw-bytes jasmin/mybucket
 s3j du jasmin/mybucket/folder
 ```
 
@@ -48,6 +49,9 @@ Folder detection makes a bounded S3 list request and requires list permission.
 If a prefix has contents, it takes precedence over an object of the same name.
 Without contents, an object remains an object, even when it is empty.
 The `du` calculation lists objects but does not download them.
+It displays human-readable sizes by default; use `--raw-bytes` for exact bytes.
+Text output shows the original alias target; JSON retains s5cmd's format.
+The former `du --humanize` and `du -H` options are no longer accepted.
 Use `ls -r` or `ls --recursive` to list all objects beneath a bucket or
 folder; recursive listings cannot start at an endpoint alias alone.
 
