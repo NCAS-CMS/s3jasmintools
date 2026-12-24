@@ -9,9 +9,9 @@ from botocore.stub import Stubber
 from botocore.exceptions import ClientError
 import pytest
 
-from s3jasmintools import cli
-from s3jasmintools.access import create_s3_client
-from s3jasmintools.config import Endpoint
+from s3jtools import cli
+from s3jtools.access import create_s3_client
+from s3jtools.config import Endpoint
 
 
 class FakeStore:
@@ -118,11 +118,11 @@ def setup_store(monkeypatch):
         """
 
         monkeypatch.setattr(
-            "s3jasmintools.rmdir.read_config",
+            "s3jtools.rmdir.read_config",
             Mock(return_value={"jasmin": endpoint}),
         )
         monkeypatch.setattr(
-            "s3jasmintools.rmdir.create_s3_client", Mock(return_value=store)
+            "s3jtools.rmdir.create_s3_client", Mock(return_value=store)
         )
 
     return configure
@@ -634,9 +634,9 @@ def test_forced_removal_uses_s3_operations_and_literal_prefix(monkeypatch, capsy
     listing = {"Contents": [item], "IsTruncated": False}
     request = {"Bucket": "bucket", "Prefix": "folder/", "MaxKeys": 1000}
     monkeypatch.setattr(
-        "s3jasmintools.rmdir.read_config", Mock(return_value={"jasmin": endpoint})
+        "s3jtools.rmdir.read_config", Mock(return_value={"jasmin": endpoint})
     )
-    monkeypatch.setattr("s3jasmintools.rmdir.create_s3_client", Mock(return_value=client))
+    monkeypatch.setattr("s3jtools.rmdir.create_s3_client", Mock(return_value=client))
     monkeypatch.setattr("builtins.input", Mock(return_value="y"))
     with Stubber(client) as stub:
         stub.add_response("get_bucket_versioning", {}, {"Bucket": "bucket"})

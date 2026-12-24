@@ -8,7 +8,7 @@ from unittest.mock import Mock
 from botocore.exceptions import ClientError, EndpointConnectionError
 import pytest
 
-from s3jasmintools.access import (
+from s3jtools.access import (
     AccessError,
     anonymous_read_policy,
     create_bucket,

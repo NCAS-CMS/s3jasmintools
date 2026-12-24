@@ -13,9 +13,9 @@ from botocore import UNSIGNED
 from botocore.exceptions import ClientError
 import pytest
 
-from s3jasmintools import cli
-from s3jasmintools.config import ConfigError, Endpoint
-from s3jasmintools.listing import prepare_listing
+from s3jtools import cli
+from s3jtools.config import ConfigError, Endpoint
+from s3jtools.listing import prepare_listing
 
 
 @pytest.fixture
@@ -46,7 +46,7 @@ def test_targets_that_do_not_require_a_probe(endpoint, monkeypatch, arguments, e
     """
 
     client = Mock()
-    monkeypatch.setattr("s3jasmintools.listing.boto3.client", client)
+    monkeypatch.setattr("s3jtools.listing.boto3.client", client)
     assert prepare_listing(arguments, endpoint) == expected
     client.assert_not_called()
 
@@ -70,7 +70,7 @@ def test_nonempty_folder_expands_with_one_bounded_request(
 
     client = Mock()
     client.list_objects_v2.return_value = {"Contents": [{"Key": "folder/file"}]}
-    monkeypatch.setattr("s3jasmintools.listing.boto3.client", Mock(return_value=client))
+    monkeypatch.setattr("s3jtools.listing.boto3.client", Mock(return_value=client))
     assert prepare_listing(arguments, endpoint) == expected
     client.list_objects_v2.assert_called_once_with(
         Bucket="bucket", Prefix="folder/", StartAfter="folder/", MaxKeys=1
@@ -85,7 +85,7 @@ def test_empty_object_is_not_treated_as_a_folder(endpoint, monkeypatch, command)
 
     client = Mock()
     client.list_objects_v2.return_value = {}
-    monkeypatch.setattr("s3jasmintools.listing.boto3.client", Mock(return_value=client))
+    monkeypatch.setattr("s3jtools.listing.boto3.client", Mock(return_value=client))
     arguments = [command, "s3://bucket/empty"]
     assert prepare_listing(arguments, endpoint) == arguments
 
@@ -98,7 +98,7 @@ def test_folder_probe_respects_connection_options(endpoint, monkeypatch):
     client = Mock()
     client.list_objects.return_value = {"Contents": [{"Key": "folder/file"}]}
     create = Mock(return_value=client)
-    monkeypatch.setattr("s3jasmintools.listing.boto3.client", create)
+    monkeypatch.setattr("s3jtools.listing.boto3.client", create)
     arguments = [
         "--profile", "du", "--endpoint-url", "https://override",
         "--no-sign-request", "--no-verify-ssl", "--use-list-objects-v1",
@@ -121,7 +121,7 @@ def test_versions_use_version_listing(endpoint, monkeypatch):
 
     client = Mock()
     client.list_object_versions.return_value = {"Versions": [{"Key": "folder/file"}]}
-    monkeypatch.setattr("s3jasmintools.listing.boto3.client", Mock(return_value=client))
+    monkeypatch.setattr("s3jtools.listing.boto3.client", Mock(return_value=client))
     assert prepare_listing(
         ["du", "--all-versions", "s3://bucket/folder"], endpoint
     ) == ["du", "--all-versions", "s3://bucket/folder/*"]
@@ -136,7 +136,7 @@ def test_dry_run_does_not_query_folder(endpoint, monkeypatch, capsys):
     """
 
     client = Mock()
-    monkeypatch.setattr("s3jasmintools.listing.boto3.client", client)
+    monkeypatch.setattr("s3jtools.listing.boto3.client", client)
     arguments = ["--dry-run", "du", "s3://bucket/folder"]
     assert prepare_listing(arguments, endpoint) == arguments
     assert "folder detection skipped" in capsys.readouterr().err
@@ -151,7 +151,7 @@ def test_recursive_bucket_listing(endpoint, monkeypatch, flag, path):
     """
 
     client = Mock()
-    monkeypatch.setattr("s3jasmintools.listing.boto3.client", client)
+    monkeypatch.setattr("s3jtools.listing.boto3.client", client)
     monkeypatch.setattr(cli, "read_config", Mock(return_value={"jasmin": endpoint}))
     runner = Mock(return_value=0)
     monkeypatch.setattr(cli, "run_s5cmd", runner)
@@ -237,7 +237,7 @@ def test_recursive_help_is_visible(monkeypatch, capsys):
     """
 
     native_help = Mock(return_value=0)
-    monkeypatch.setattr("s3jasmintools.runner.run_s5cmd_help", native_help)
+    monkeypatch.setattr("s3jtools.runner.run_s5cmd_help", native_help)
     assert cli.main(["ls", "--help"]) == 0
     output = capsys.readouterr().out
     assert "--recursive" in output
@@ -366,7 +366,7 @@ def test_folder_probe_error_is_reported(endpoint, monkeypatch, capsys):
     client.list_objects_v2.side_effect = ClientError(
         {"Error": {"Code": "AccessDenied", "Message": "denied"}}, "ListObjectsV2"
     )
-    monkeypatch.setattr("s3jasmintools.listing.boto3.client", Mock(return_value=client))
+    monkeypatch.setattr("s3jtools.listing.boto3.client", Mock(return_value=client))
     with pytest.raises(ConfigError, match="Could not check folder contents.*AccessDenied"):
         prepare_listing(["ls", "s3://bucket/folder"], endpoint)
 

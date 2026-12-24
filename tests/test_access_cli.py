@@ -8,8 +8,8 @@ from unittest.mock import Mock
 from botocore.exceptions import ClientError
 import pytest
 
-from s3jasmintools.access_cli import run_access_command
-from s3jasmintools.config import Endpoint
+from s3jtools.access_cli import run_access_command
+from s3jtools.config import Endpoint
 
 
 def write_config(tmp_path):
@@ -60,7 +60,7 @@ def test_dry_run_uses_requested_endpoint_and_does_not_write(
     client.get_bucket_policy.side_effect = client_error("NoSuchBucketPolicy")
     create_client = Mock(return_value=client)
     monkeypatch.setattr(
-        "s3jasmintools.access_cli.create_s3_client",
+        "s3jtools.access_cli.create_s3_client",
         create_client,
     )
 
@@ -94,11 +94,11 @@ def test_yes_applies_policy_change_without_prompt(tmp_path, monkeypatch, capsys)
     client = Mock()
     client.get_bucket_policy.side_effect = client_error("NoSuchBucketPolicy")
     monkeypatch.setattr(
-        "s3jasmintools.access_cli.create_s3_client",
+        "s3jtools.access_cli.create_s3_client",
         Mock(return_value=client),
     )
     monkeypatch.setattr(
-        "s3jasmintools.access_cli._confirm_change",
+        "s3jtools.access_cli._confirm_change",
         Mock(side_effect=AssertionError("confirmation should be bypassed")),
     )
 
@@ -130,11 +130,11 @@ def test_declined_confirmation_does_not_change_policy(tmp_path, monkeypatch, cap
     client = Mock()
     client.get_bucket_policy.side_effect = client_error("NoSuchBucketPolicy")
     monkeypatch.setattr(
-        "s3jasmintools.access_cli.create_s3_client",
+        "s3jtools.access_cli.create_s3_client",
         Mock(return_value=client),
     )
     monkeypatch.setattr(
-        "s3jasmintools.access_cli._confirm_change",
+        "s3jtools.access_cli._confirm_change",
         Mock(return_value=False),
     )
 
@@ -157,7 +157,7 @@ def test_named_user_commands_explain_unconfirmed_principal(
 
     create_client = Mock()
     monkeypatch.setattr(
-        "s3jasmintools.access_cli.create_s3_client",
+        "s3jtools.access_cli.create_s3_client",
         create_client,
     )
 
@@ -179,7 +179,7 @@ def test_bucket_creation_reports_denied_capability(tmp_path, monkeypatch, capsys
     client = Mock()
     client.create_bucket.side_effect = client_error("AccessDenied")
     monkeypatch.setattr(
-        "s3jasmintools.access_cli.create_s3_client",
+        "s3jtools.access_cli.create_s3_client",
         Mock(return_value=client),
     )
 
@@ -197,8 +197,8 @@ def test_bucket_creation_colours_alias_and_bucket(tmp_path, monkeypatch, capsys)
     Successful bucket creation highlights its alias and bucket on a terminal.
     """
 
-    monkeypatch.setattr("s3jasmintools.access_cli.create_s3_client", Mock())
-    monkeypatch.setattr("s3jasmintools.access_cli.create_bucket", Mock())
+    monkeypatch.setattr("s3jtools.access_cli.create_s3_client", Mock())
+    monkeypatch.setattr("s3jtools.access_cli.create_bucket", Mock())
     monkeypatch.setattr("sys.stdout.isatty", Mock(return_value=True))
     monkeypatch.delenv("NO_COLOR", raising=False)
     assert run_access_command(["bucket", "create", "one/data"], write_config(tmp_path)) == 0
@@ -247,7 +247,7 @@ def test_raw_policy_dry_run_does_not_create_client(
     )
     create_client = Mock()
     monkeypatch.setattr(
-        "s3jasmintools.access_cli.create_s3_client",
+        "s3jtools.access_cli.create_s3_client",
         create_client,
     )
 

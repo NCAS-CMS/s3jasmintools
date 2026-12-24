@@ -1,4 +1,4 @@
-# s3jasmintools
+# s3jtools
 
 `s3j` is a lightweight MinIO-compatible frontend for `s5cmd`.
 
@@ -6,12 +6,21 @@ It reads endpoint aliases and credentials from `~/.mc/config.json`, translates
 remote paths from `alias/bucket/key` notation to `s3://bucket/key`, and executes
 `s5cmd` without exposing credentials on the command line.
 
+
 ## Installation
+
+If upgrading from `s3jasmintools`, uninstall it first.
+Both distributions provide the `s3j` command.
+
+```bash
+pip uninstall s3jasmintools
+```
 
 ```bash
 pip install -e .
 ```
 
+The Python import is `s3jtools`; the old import name is not provided.
 The Conda environment defined in `environment.yaml` includes `s5cmd`.
 If installing without that environment, install `s5cmd` separately and ensure
 it is available on `PATH`.
@@ -147,7 +156,7 @@ Install the documentation dependencies and build the HTML with:
 
 ```bash
 pip install -e '.[docs]'
-sphinx-build -b html docs docs/_build/html
+sphinx-build -a -b html docs docs/_build/html
 ```
 
 Open `docs/_build/html/index.html` to view the result.

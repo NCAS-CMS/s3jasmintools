@@ -8,9 +8,9 @@ from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 import pytest
 
-from s3jasmintools import cli
-from s3jasmintools.access import create_s3_client
-from s3jasmintools.config import Endpoint
+from s3jtools import cli
+from s3jtools.access import create_s3_client
+from s3jtools.config import Endpoint
 
 
 def missing_key(code="404"):
@@ -40,9 +40,9 @@ def setup_client(monkeypatch):
     client.head_object.side_effect = object_not_found
     client.list_objects_v2.return_value = {"IsTruncated": False}
     monkeypatch.setattr(
-        "s3jasmintools.mkdir.read_config", Mock(return_value={"jasmin": endpoint})
+        "s3jtools.mkdir.read_config", Mock(return_value={"jasmin": endpoint})
     )
-    monkeypatch.setattr("s3jasmintools.mkdir.create_s3_client", Mock(return_value=client))
+    monkeypatch.setattr("s3jtools.mkdir.create_s3_client", Mock(return_value=client))
     return client
 
 
@@ -195,9 +195,9 @@ def test_mkdir_with_boto3_requests(monkeypatch, capsys):
     endpoint = Endpoint("jasmin", "https://objects.example", "access", "secret")
     client = create_s3_client(endpoint)
     monkeypatch.setattr(
-        "s3jasmintools.mkdir.read_config", Mock(return_value={"jasmin": endpoint})
+        "s3jtools.mkdir.read_config", Mock(return_value={"jasmin": endpoint})
     )
-    monkeypatch.setattr("s3jasmintools.mkdir.create_s3_client", Mock(return_value=client))
+    monkeypatch.setattr("s3jtools.mkdir.create_s3_client", Mock(return_value=client))
     with Stubber(client) as stub:
         stub.add_client_error(
             "head_object", service_error_code="404", http_status_code=404,

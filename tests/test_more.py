@@ -9,8 +9,8 @@ from unittest.mock import Mock
 import fsspec
 import pytest
 
-from s3jasmintools.cli import main
-from s3jasmintools.more import page_text
+from s3jtools.cli import main
+from s3jtools.more import page_text
 
 
 @pytest.fixture
@@ -151,7 +151,7 @@ def test_more_help_does_not_load_configuration(monkeypatch, capsys):
     """
 
     monkeypatch.setattr(
-        "s3jasmintools.more.read_config",
+        "s3jtools.more.read_config",
         Mock(side_effect=AssertionError("help must not read configuration")),
     )
     assert main(["more", "--help"]) == 0

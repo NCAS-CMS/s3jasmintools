@@ -9,9 +9,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from s3jasmintools import cli
-from s3jasmintools.config import Endpoint
-from s3jasmintools.runner import RunnerError, build_environment, run_s5cmd
+from s3jtools import cli
+from s3jtools.config import Endpoint
+from s3jtools.runner import RunnerError, build_environment, run_s5cmd
 
 
 def test_environment_overrides_only_credentials():
@@ -26,8 +26,8 @@ def test_environment_overrides_only_credentials():
     assert environment["AWS_SECRET_ACCESS_KEY"] == "secret"
 
 
-@patch("s3jasmintools.runner.subprocess.run")
-@patch("s3jasmintools.runner.shutil.which", return_value="/usr/bin/s5cmd")
+@patch("s3jtools.runner.subprocess.run")
+@patch("s3jtools.runner.shutil.which", return_value="/usr/bin/s5cmd")
 def test_argument_order_and_exit_status(mock_which, mock_run):
     """
     Endpoint and arguments should be ordered correctly and status preserved.
@@ -50,7 +50,7 @@ def test_argument_order_and_exit_status(mock_which, mock_run):
     mock_which.assert_called_once_with("s5cmd")
 
 
-@patch("s3jasmintools.runner.shutil.which", return_value=None)
+@patch("s3jtools.runner.shutil.which", return_value=None)
 def test_missing_executable(mock_which):
     """
     A missing s5cmd executable should produce a clear error.
@@ -83,7 +83,7 @@ def test_bucket_listing_formats_lines_and_preserves_errors(
     )
     executable.chmod(0o755)
     monkeypatch.setattr(
-        "s3jasmintools.runner.shutil.which", Mock(return_value=str(executable))
+        "s3jtools.runner.shutil.which", Mock(return_value=str(executable))
     )
     endpoint = Endpoint("jasmin", "https://objects", "access", "secret")
 
@@ -129,7 +129,7 @@ def test_du_output_preserves_status_and_other_output(
     )
     executable.chmod(0o755)
     monkeypatch.setattr(
-        "s3jasmintools.runner.shutil.which", Mock(return_value=str(executable))
+        "s3jtools.runner.shutil.which", Mock(return_value=str(executable))
     )
     endpoint = Endpoint("ncsim", "https://objects", "access", "secret")
 
@@ -173,7 +173,7 @@ def test_du_colours_only_interactive_text(
         encoding="utf-8",
     )
     executable.chmod(0o755)
-    monkeypatch.setattr("s3jasmintools.runner.shutil.which", Mock(return_value=str(executable)))
+    monkeypatch.setattr("s3jtools.runner.shutil.which", Mock(return_value=str(executable)))
     monkeypatch.setattr("sys.stdout.isatty", Mock(return_value=tty))
     if no_color is None:
         monkeypatch.delenv("NO_COLOR", raising=False)
@@ -199,7 +199,7 @@ def test_bucket_listing_colours_bucket_names_on_a_terminal(
         encoding="utf-8",
     )
     executable.chmod(0o755)
-    monkeypatch.setattr("s3jasmintools.runner.shutil.which", Mock(return_value=str(executable)))
+    monkeypatch.setattr("s3jtools.runner.shutil.which", Mock(return_value=str(executable)))
     monkeypatch.setattr("sys.stdout.isatty", Mock(return_value=True))
     monkeypatch.delenv("NO_COLOR", raising=False)
     endpoint = Endpoint("ncsim", "https://objects", "access", "secret")
@@ -278,8 +278,8 @@ def test_bucket_listing_with_s5cmd_and_local_s3(monkeypatch, capfdbinary):
 
 
 @pytest.mark.parametrize("option", ["--json", "--json=true", "--show-fullpath"])
-@patch("s3jasmintools.runner.subprocess.run")
-@patch("s3jasmintools.runner.shutil.which", return_value="/usr/bin/s5cmd")
+@patch("s3jtools.runner.subprocess.run")
+@patch("s3jtools.runner.shutil.which", return_value="/usr/bin/s5cmd")
 def test_bucket_listing_preserves_native_output_options(mock_which, mock_run, option):
     """
     Structured and full-path listing output must remain s5cmd's native output.

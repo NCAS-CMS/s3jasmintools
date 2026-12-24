@@ -1,5 +1,5 @@
 """
-S3Jasmintools package.
+s3jtools package.
 """
 
 from .cli import main

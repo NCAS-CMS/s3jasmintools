@@ -1,5 +1,5 @@
 """
-Sphinx configuration for s3jasmintools.
+Sphinx configuration for s3jtools.
 """
 
 import os
@@ -7,9 +7,9 @@ import sys
 
 sys.path.insert(0, os.path.abspath(".."))
 
-project = "s3jasmintools"
+project = "s3jtools"
 copyright = "2026"
-author = "s3jasmintools contributors"
+author = "s3jtools contributors"
 release = "0.1.0"
 
 extensions = ["myst_parser"]

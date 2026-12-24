@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from s3jasmintools.config import ConfigError, get_endpoint, read_config
+from s3jtools.config import ConfigError, get_endpoint, read_config
 
 
 def write_config(tmp_path, aliases):

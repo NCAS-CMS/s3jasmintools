@@ -6,9 +6,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from s3jasmintools import cli
-from s3jasmintools.config import Endpoint
-from s3jasmintools.paths import PathError, resolve_paths
+from s3jtools import cli
+from s3jtools.config import Endpoint
+from s3jtools.paths import PathError, resolve_paths
 
 
 @pytest.fixture

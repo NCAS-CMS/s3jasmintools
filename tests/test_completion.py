@@ -14,7 +14,7 @@ import boto3
 from botocore.exceptions import EndpointConnectionError
 import pytest
 
-from s3jasmintools.completion import complete_aliases, complete_remote
+from s3jtools.completion import complete_aliases, complete_remote
 
 
 @pytest.fixture
@@ -174,7 +174,7 @@ def test_argcomplete_protocol(config_file, tmp_path, command):
         }
     )
     process = subprocess.run(
-        [sys.executable, "-c", "from s3jasmintools.cli import main; main()"],
+        [sys.executable, "-c", "from s3jtools.cli import main; main()"],
         env=env,
         capture_output=True,
         text=True,
@@ -229,7 +229,7 @@ def test_quoted_config_path_in_completion(config_file, tmp_path):
         }
     )
     process = subprocess.run(
-        [sys.executable, "-c", "from s3jasmintools.cli import main; main()"],
+        [sys.executable, "-c", "from s3jtools.cli import main; main()"],
         env=env,
         capture_output=True,
         text=True,
@@ -258,7 +258,7 @@ def test_config_argument_completes_files_not_aliases(config_file, tmp_path):
         }
     )
     process = subprocess.run(
-        [sys.executable, "-c", "from s3jasmintools.cli import main; main()"],
+        [sys.executable, "-c", "from s3jtools.cli import main; main()"],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -291,7 +291,7 @@ def test_argcomplete_protocol_quotes_object_names(config_file, tmp_path):
     )
     script = """
 from unittest.mock import Mock, patch
-from s3jasmintools.cli import main
+from s3jtools.cli import main
 client = Mock()
 client.list_objects_v2.return_value = {"Contents": [{"Key": "data/file name.nc"}]}
 with patch("boto3.client", return_value=client):
@@ -317,7 +317,7 @@ def test_normal_help_does_not_import_completion_dependencies():
         [
             sys.executable,
             "-c",
-            "import sys; from s3jasmintools.cli import main; "
+            "import sys; from s3jtools.cli import main; "
             "main(['--help']); "
             "assert 'argcomplete' not in sys.modules and 'boto3' not in sys.modules",
         ],

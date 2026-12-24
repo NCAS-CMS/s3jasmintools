@@ -130,7 +130,7 @@ def run_more_command(arguments: list[str], config_file: str | None) -> int:
         import fsspec
         from botocore.exceptions import BotoCoreError, ClientError
     except ImportError as error:
-        raise MoreError("Install s3jasmintools dependencies to use s3j more") from error
+        raise MoreError("Install s3jtools dependencies to use s3j more") from error
 
     try:
         with fsspec.open(
